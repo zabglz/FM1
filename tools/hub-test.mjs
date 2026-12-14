@@ -59,7 +59,8 @@ class Fake extends AudioWorkletProcessor {
     if (this.seq < 0 || this.paused) return true;
     if ((this.t += 128) >= 1470) {
       this.t = 0;
-      const lcd = new Uint16Array(57600).fill(0xF800); // red
+      const lcd = new Uint16Array(57600).fill(0xF800); // red, the top fifth blue
+      lcd.fill(0x001F, 0, 240 * 48);
       const leds = new Float32Array(41); leds[12] = 1; leds[14] = 0.3;
       this.port.postMessage({ type: "frame", seq: this.seq, lcd, leds, busy: 1, quanta: 10, frames: 128, playing: true });
     }
@@ -106,11 +107,16 @@ await page.addInitScript(() => {
 
 let fail = 0;
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fail++; };
-const screenAt = () => page.evaluate(() => {
-  const c = document.getElementById("screen");
-  const d = c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
-  return { w: c.width, rgb: [d[0], d[1], d[2]] };
-});
+// the screen as shown: the GPU-enlarged one (other firmwares, sharp) or the plain canvas
+const screenAt = (fx = 0.5, fy = 0.5) => page.evaluate(([fx, fy]) => {
+  const gl = document.getElementById("screenGL"), c = gl.hidden ? document.getElementById("screen") : gl;
+  const t = document.createElement("canvas");
+  t.width = c.width; t.height = c.height;
+  const x = t.getContext("2d");
+  x.drawImage(c, 0, 0);
+  const d = x.getImageData(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data;
+  return { gl: !gl.hidden, w: c.width, rgb: [d[0], d[1], d[2]] };
+}, [fx, fy]);
 const tap = async (sel) => { await page.locator(sel).dispatchEvent("pointerup", { bubbles: true }); };
 const press = async (loc, id = 7) => {
   await loc.dispatchEvent("pointerdown", { pointerId: id, bubbles: true });
@@ -142,12 +148,21 @@ await page.waitForFunction(() => document.getElementById("libBack").hidden, null
 await page.waitForTimeout(600);
 check((await page.textContent("#fwName")) === "FELUCCA", "the header names the firmware");
 const s1 = await screenAt();
-check(s1.w === 240 && s1.rgb[0] > 200 && s1.rgb[1] < 20, `the emulator's LCD is drawn (${JSON.stringify(s1)})`);
+check(s1.gl && s1.w > 240 && s1.rgb[0] > 200 && s1.rgb[1] < 20, `the emulator's LCD is drawn sharp, on the GPU (${JSON.stringify(s1)})`);
+const edge = await screenAt(0.5, 0.1);
+check(edge.rgb[2] > 200 && edge.rgb[0] < 40, `the picture's top half is its top (${JSON.stringify(edge)})`);
 check(await page.locator(".btn", { hasText: "PLAY" }).evaluate((b) => b.classList.contains("lit")), "the PLAY LED (matrix 12) lights PLAY");
 const bootEcho = echoes.find((m) => m.type === "boot");
 check(bootEcho && bootEcho.mhz === 100 && bootEcho.pkg > 1024, `booted with the package at 100 MHz (${JSON.stringify(bootEcho)})`);
 check(fwFetches.some((p) => /felucca-1\.8\.4/.test(p)), `downloaded from the Hub (${fwFetches})`);
 await page.screenshot({ path: `${OUT}/hub-firmware.png` });
+await tap("#menuBtn");
+await page.click("[data-screen='pixel']");
+const s1p = await screenAt();
+check(!s1p.gl && s1p.w === 240 && s1p.rgb[0] > 200, `Original pixels: the plain 240 x 240 (${JSON.stringify(s1p)})`);
+await page.click("[data-screen='sharp']");
+check((await screenAt()).gl, "Sharp again: the GPU one");
+await page.click("#sheetClose");
 
 // controls -> the emulator's ids
 echoes.length = 0;
@@ -213,6 +228,41 @@ const lit = await page.evaluate(() => {
 });
 check(lit > 500, `Skiff draws (${lit})`);
 await page.screenshot({ path: `${OUT}/skiff-again.png` });
+
+// the keyboard's handle: up for bigger keys, never more than half; double-tap: back
+const geo = () => page.evaluate(() => {
+  const d = document.getElementById("dock").getBoundingClientRect(), s = document.getElementById("stage").getBoundingClientRect();
+  return { dock: Math.round(d.height), top: Math.round(d.top), stageW: Math.round(s.width), stageBottom: Math.round(s.bottom), h: innerHeight };
+});
+const g0 = await geo();
+const dragGrip = async (dy) => {
+  const gb = await page.locator("#grip").boundingBox();
+  await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2 + dy, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+};
+await dragGrip(-150);
+const g1 = await geo();
+check(g1.dock > g0.dock + 120 && g1.stageW < g0.stageW && g1.stageBottom <= g1.top, `dragging up makes the keys bigger, the panel smaller above them (${JSON.stringify([g0, g1])})`);
+await page.screenshot({ path: `${OUT}/big-keys.png` });
+await dragGrip(-600);
+const g2 = await geo();
+check(g2.dock <= g2.h / 2 + 1 && g2.dock >= g2.h / 2 - 2, `at most half the screen (${JSON.stringify(g2)})`);
+await page.reload();
+const g3 = await geo();
+check(g3.dock === g2.dock, `kept after a reload (${g3.dock})`);
+await page.click("#go");
+await page.waitForFunction(() => document.getElementById("start").hidden, null, { timeout: 15000 });
+const gb2 = await page.locator("#grip").boundingBox();
+await page.mouse.click(gb2.x + gb2.width / 2, gb2.y + gb2.height / 2);
+await page.waitForTimeout(100);
+await page.mouse.click(gb2.x + gb2.width / 2, gb2.y + gb2.height / 2);
+await page.waitForTimeout(150);
+check((await geo()).dock === g0.dock, "double-tap: the usual size again");
+const b0 = await page.locator(".key[data-key='0']").boundingBox();
+await page.mouse.click(b0.x + b0.width / 2, b0.y + b0.height / 2, { delay: 60 });
 
 // a bad package from the device: refused, Skiff keeps playing
 await tap("#libBtn");

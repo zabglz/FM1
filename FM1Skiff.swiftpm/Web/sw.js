@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // FM1 Skiff, the web version: keep every file so it opens and plays with no network. Bump VERSION when files change.
-const VERSION = "fm1-skiff-4";
-const FILES = ["./", "index.html", "app.css", "app.js", "engine.js", "hub.js", "hub/firmwares.json", "hub/shots.json",
+const VERSION = "fm1-skiff-5";
+const FILES = ["./", "index.html", "app.css", "app.js", "engine.js", "hub.js", "upscale.js", "hub/firmwares.json", "hub/shots.json",
                "skiff-hd.wasm", "manifest.webmanifest",
                "fonts/DotGothic16-subset.woff", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", (e) => {

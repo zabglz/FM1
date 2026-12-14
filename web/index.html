@@ -37,11 +37,14 @@
     </button>
   </header>
   <section class="area screen-wrap" aria-label="Screen">
-    <div class="bezel"><canvas id="screen" width="960" height="960" role="img" aria-label="The FM-1 screen"></canvas></div>
+    <div class="bezel"><canvas id="screen" width="960" height="960" role="img" aria-label="The FM-1 screen"></canvas><canvas id="screenGL" class="gl" width="960" height="960" aria-hidden="true" hidden></canvas></div>
   </section>
   <section class="area knobs-b" aria-label="Parameter knobs"></section>
   <section class="area grid" aria-label="Buttons"></section>
-  <section class="area keys" aria-label="Keyboard"><div class="keybed" id="keybed"></div></section>
+</div>
+<div id="dock" class="dock">
+  <div class="grip" id="grip" role="slider" tabindex="0" aria-label="Keyboard size: drag up or down" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <section class="keys" aria-label="Keyboard"><div class="keybed" id="keybed"></div></section>
 </div>
 
 <div class="start" id="start">
@@ -101,6 +104,8 @@
       <button type="button" data-screen="pixel" role="radio">Original pixels</button>
     </div>
     <label class="row toggle"><input type="checkbox" id="noteNames"> Note names on the keys</label>
+    <p class="hint">Drag the handle above the keys up or down to make the keyboard bigger or smaller (up to half the screen); double-tap it to put it back.
+      Sharp (HD) draws Skiff's screen from its outlines; for the other firmwares it smooths the FM-1's pixels with the xBR filter.</p>
     <p class="hint">Drag a knob up or down (or sideways) to turn it. Press several buttons at once with several fingers, as on the unit: hold HOME to see what every control does.
       With a hardware keyboard: <kbd>Z</kbd>–<kbd>/</kbd> and <kbd>S</kbd>–<kbd>'</kbd> play keys, <kbd>Q</kbd>–<kbd>O</kbd> the top octave, <kbd>1</kbd>–<kbd>=</kbd> the twelve buttons, <kbd>[</kbd> <kbd>]</kbd> OCT, arrows turn SELECT and ALGORITHM.
       A USB or Bluetooth MIDI keyboard plays into the FM-1's MIDI IN (in the app).</p>

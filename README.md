@@ -15,7 +15,8 @@ It runs the real Skiff 2.8 firmware, entirely on the device, with no network nee
 
 - **Multi-touch.** Hold HOME with one finger and press a key with another, just as on the unit. Slide a finger along the keys to play each note in turn.
 - **Knobs.** Drag a knob up or down (or sideways) to turn it. Three speeds are in the ⋯ menu.
-- **Sharp HD screen.** Skiff's own high-resolution renderer redraws the screen's text, icons and rings at 4× from their outlines, so it's crisp instead of blocky. The ⋯ menu switches back to the original pixels.
+- **Sharp HD screen.** Skiff's own high-resolution renderer redraws the screen's text, icons and rings at 4× from their outlines, so it's crisp instead of blocky. Other firmwares only give the emulator a 240 × 240 picture. For those, the picture is enlarged on the GPU with Hyllian's xBR filter, which smooths stair-stepped edges and curves while keeping text crisp. The ⋯ menu switches back to the original pixels.
+- **Adjustable keyboard.** Drag the handle above the keys up to make them bigger, up to half the screen; the panel shrinks to fit above. Drag down to make them smaller, or double-tap the handle to put it back. The size is remembered separately for landscape and portrait.
 - **Lights and icons.** The button and key lights work as on the unit, including breathing, dim and the green PLAY, and every button has an icon.
 - **No accidental zoom.** iOS's magnifier, text selection and double-tap zoom are off while you play, and the panel stays clear of the status bar.
 - **Firmware library.** The **Firmware** button at the top lists every firmware on the FM‑1 Firmware Hub, with pictures, authors and a search box. Tap one to download it and play it. You can also open a `.fwsc` file from the Files app, for example M‑VAVE's own firmware or a build of your own.
@@ -63,6 +64,7 @@ Open the Pages address on the iPad in Safari, then **Share → Add to Home Scree
 web/                      the app's front end (also the web version)
   index.html app.css app.js   iPad-first panel: layout, multi-touch, knobs, lights, saves, menu
   skiff-hd.wasm engine.js     Skiff 2.8's own browser build with its HD screen: the firmware against a simulated FM-1 (GPL-3.0)
+  upscale.js                  the sharp screen for the other firmwares: xBR-lv2 in WebGL (MIT, Hyllian)
   hub.js hub/                 the Firmware Hub's firmwares: catalog (from fm1-emu), downloads, the emulator, saves per firmware
   sw.js manifest.webmanifest  offline web app
 FM1Skiff.swiftpm/         the iOS app (Swift Playgrounds / Xcode)
@@ -94,6 +96,7 @@ Every other firmware runs on [fm1-emu](https://github.com/joakimeriksson/fm1-emu
 - **Skiff** by illuminus5: https://github.com/illuminus5/skiff (GPL‑3.0‑only). Bundled here is Skiff 2.8's high-resolution browser build, `skiff-hd.wasm` (the editor's `felucca_cast.wasm`, sha256 `9f19ac26…dda4825`), taken from `gh-pages` @ `1395473`. It plays sample for sample the same as Skiff's Try build. Its source is `web/emu/` @ `8df2d05`.
 - **Felucca** by Leo Kuroshita / Hügelton Instruments. The browser build follows charlesvestal's **fm1-x0x**.
 - The DotGothic16 font is under the SIL OFL 1.1 (`web/fonts/OFL.txt`).
+- **xBR-lv2** shader by Hyllian (MIT; the notice is in `web/upscale.js`), ported from libretro's `glsl-shaders`.
 - **FM-1 emulator** by Joakim Eriksson: https://github.com/joakimeriksson/fm1-emu (MIT, `web/hub/FM1-EMU-LICENSE.txt`). It runs the Hub's firmwares and is downloaded from its site at run time. The firmware catalog in `web/hub/` is from it.
 - **The firmwares** in the library belong to their authors, under their own licenses (listed on the Hub). They are downloaded from [The FM‑1 Firmware Hub](https://thefirmwarehub.com) or the author's site when you pick them, and are not part of this repository.
 

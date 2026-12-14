@@ -5,6 +5,7 @@
 // and in Safari as an installable web app.
 
 import * as Hub from "./hub.js";
+import { makeUpscaler } from "./upscale.js";
 
 // ------------------------------------------------------------------ the FM-1's controls (Skiff's panel.c)
 const B = { FX: 0, SEL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, "OCT-": 12, "OCT+": 13 };
@@ -66,22 +67,32 @@ function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(prefs));
 // ------------------------------------------------------------------ fitting the stage to the window
 // inside the safe area: the status bar, the home indicator and the rounded corners stay clear of the panel (iPadOS
 // blurs whatever lies under its status bar)
-const DESIGN = { landscape: [1133, 744], portrait: [744, 1133] };
+// The panel (the stage) is drawn at a fixed design size and scaled into the space above the keyboard; the keyboard
+// (the dock) spans the width, as tall as the player drags it: a share of the height, at most half
+const DESIGN = { landscape: [1133, 554], portrait: [744, 943] };
+const KEYS = { landscape: { def: 0.25, min: 0.17 }, portrait: { def: 0.18, min: 0.12 }, max: 0.5 };
+const dock = $("dock");
+const keysShare = (mode) => clamp(+(prefs.keys && prefs.keys[mode]) || KEYS[mode].def, KEYS[mode].min, KEYS.max);
+let fitMode = "landscape", fitH = 744;
 let screenReady = false;                            // fitScreen (below) once the screen's canvas is set up
 const probe = document.createElement("div");
 probe.className = "safe-probe";
 document.body.appendChild(probe);
-function fit() {
+function fit(live = false) {
   const cs = getComputedStyle(probe);
   const [t, r, b, l] = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"].map((k) => parseFloat(cs[k]) || 0);
   const w = window.innerWidth - l - r, h = window.innerHeight - t - b;
   const mode = h > w * 1.08 ? "portrait" : "landscape";
   if (!stage.classList.contains(mode)) { stage.classList.remove("landscape", "portrait"); stage.classList.add(mode); }
-  const [dw, dh] = DESIGN[mode], s = Math.min(w / dw, h / dh);
+  fitMode = mode;
+  fitH = h;
+  const keysH = Math.round(h * keysShare(mode)), gap = 6, above = h - keysH - gap;
+  const [dw, dh] = DESIGN[mode], s = Math.min(w / dw, above / dh);
   stage.style.left = `${l + w / 2}px`;
-  stage.style.top = `${t + h / 2}px`;
+  stage.style.top = `${t + above / 2}px`;
   stage.style.transform = `translate(-50%, -50%) scale(${s})`;
-  if (screenReady) fitScreen();
+  Object.assign(dock.style, { left: `${l}px`, top: `${t + h - keysH}px`, width: `${w}px`, height: `${keysH}px` });
+  if (screenReady && !live) fitScreen();
 }
 addEventListener("resize", fit);
 addEventListener("orientationchange", () => setTimeout(fit, 60));
@@ -89,8 +100,46 @@ if (window.visualViewport) visualViewport.addEventListener("resize", fit);
 fit();
 
 // iOS: no magnifier (loupe), text selection, callout or double-tap zoom while playing; pointer events still come
-for (const t of ["touchstart", "touchmove"])
-  stage.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+for (const t of ["touchstart", "touchmove"]) for (const part of [stage, dock])
+  part.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+
+// the keyboard's handle: drag up for bigger keys (the panel shrinks to fit), down for smaller; double-tap: as it was
+const grip = $("grip");
+function setKeys(share, live) {
+  prefs.keys = Object.assign({}, prefs.keys, { [fitMode]: clamp(share, KEYS[fitMode].min, KEYS.max) });
+  grip.setAttribute("aria-valuenow", Math.round(100 * keysShare(fitMode)));
+  fit(live);
+  if (!live) savePrefs();
+}
+let gripDrag = null, gripTap = 0;
+grip.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  try { grip.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
+  gripDrag = { id: e.pointerId, y: e.clientY, share: keysShare(fitMode), moved: false };
+  grip.classList.add("drag");
+});
+grip.addEventListener("pointermove", (e) => {
+  if (!gripDrag || e.pointerId !== gripDrag.id) return;
+  const dy = gripDrag.y - e.clientY;
+  if (Math.abs(dy) > 3) gripDrag.moved = true;
+  if (gripDrag.moved) setKeys(gripDrag.share + dy / fitH, true);
+});
+const gripEnd = (e) => {
+  if (!gripDrag || e.pointerId !== gripDrag.id) return;
+  const moved = gripDrag.moved;
+  gripDrag = null;
+  grip.classList.remove("drag");
+  if (moved) { setKeys(keysShare(fitMode), false); gripTap = 0; return; }
+  const now = e.timeStamp;
+  if (e.type === "pointerup" && now - gripTap < 350) { gripTap = 0; setKeys(KEYS[fitMode].def, false); }
+  else gripTap = now;
+};
+for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) grip.addEventListener(t, gripEnd);
+grip.addEventListener("keydown", (e) => {
+  const d = { ArrowUp: 0.02, ArrowDown: -0.02 }[e.key];
+  if (d) { e.preventDefault(); setKeys(keysShare(fitMode) + d, false); }
+});
+grip.setAttribute("aria-valuenow", Math.round(100 * keysShare(fitMode)));
 const inSheet = (e) => { const n = e.target && (e.target.nodeType === 3 ? e.target.parentNode : e.target); return !!(n && n.closest && n.closest(".sheet")); };
 document.addEventListener("selectstart", (e) => { if (!inSheet(e)) e.preventDefault(); });
 document.addEventListener("contextmenu", (e) => { if (!inSheet(e)) e.preventDefault(); });
@@ -352,16 +401,39 @@ function wantedScale() {
   const dev = canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
   return clamp(Math.round(dev / 240), 2, 6);
 }
+// the other firmwares' sharp screen: the emulator's 240 x 240 enlarged on the GPU (upscale.js) to the screen's size in
+// device pixels, over the plain canvas; that one is used when the screen is set to its original pixels, or without WebGL
+const glCanvas = $("screenGL");
+let upscaler, lastLcd = null;
+function glWanted() {
+  if (engine !== "emu" || prefs.screen !== "sharp") return false;
+  if (upscaler === undefined) upscaler = makeUpscaler(glCanvas);
+  return !!upscaler;
+}
+function fitGL() {
+  const on = glWanted();
+  glCanvas.hidden = !on;
+  canvas.classList.toggle("under", on);
+  if (!on) return;
+  const dev = canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  upscaler.size(clamp(Math.round(dev), 240, 1680));
+  if (lastLcd) upscaler.draw(lastLcd);
+}
 function fitScreen() {
+  fitGL();
   const s = wantedScale();
   canvas.classList.toggle("pixel", !s);
-  if (s === hiScale && canvas.width === 240 * (s || 1)) return;
-  hiScale = s;
-  canvas.width = canvas.height = 240 * (s || 1);
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  send({ type: "hi", scale: s });                   // the engine draws it all again at this size
+  if (s !== hiScale || canvas.width !== 240 * (s || 1)) {
+    hiScale = s;
+    canvas.width = canvas.height = 240 * (s || 1);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    send({ type: "hi", scale: s });                 // Skiff draws it all again at this size
+  }
+  if (engine === "emu" && lastLcd && glCanvas.hidden) drawLcd565(lastLcd);   // the emulator sends only changes
 }
+glCanvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
+glCanvas.addEventListener("webglcontextrestored", () => { upscaler = undefined; fitScreen(); });
 function drawHi(h) {
   if (h.s !== hiScale) return;                      // drawn for a size the canvas no longer has
   ctx.putImageData(new ImageData(h.px, h.w, h.h), h.x, h.y);
@@ -378,6 +450,8 @@ function drawScreen(fb) {
   ctx.putImageData(img, 0, 0);
 }
 function drawLcd565(lcd) {                           // the emulator's LCD: RGB565 as it is
+  lastLcd = lcd;
+  if (!glCanvas.hidden) { upscaler.draw(lcd); return; }
   if (hiScale) return;
   for (let i = 0; i < 57600; i++) {
     const p = lcd[i];
@@ -641,6 +715,7 @@ async function startFirmware(f, progress = () => {}, { nosave = false } = {}) {
     savePrefs();
     showFirmware(f);
     clearLights();
+    lastLcd = null;
     fitScreen();
     if (engine === "emu") send({ type: "master", value: masterValue });
     else send({ type: "visible", on: !document.hidden });
@@ -740,7 +815,7 @@ document.addEventListener("visibilitychange", () => {
   else if (ac && ac.state !== "running") ac.resume().catch(() => {});
 });
 // iOS can suspend the audio (a call, another app): a tap anywhere brings it back
-stage.addEventListener("pointerdown", () => { if (ac && ac.state !== "running") ac.resume().catch(() => {}); }, true);
+for (const part of [stage, dock]) part.addEventListener("pointerdown", () => { if (ac && ac.state !== "running") ac.resume().catch(() => {}); }, true);
 
 // ------------------------------------------------------------------ the menu
 const sheetBack = $("sheetBack");

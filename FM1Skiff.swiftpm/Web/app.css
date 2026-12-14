@@ -31,17 +31,17 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   border-radius: 26px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.03);
 }
 #stage.landscape {
-  width: 1133px; height: 744px; padding: 18px 20px; gap: 14px 18px;
+  width: 1133px; height: 554px; padding: 18px 20px; gap: 14px 18px;
   grid-template-columns: 196px 476px 1fr;
-  grid-template-rows: 46px 1fr 214px 176px;
-  grid-template-areas: "ka screen util" "ka screen kb" "oct screen grid" "keys keys keys";
+  grid-template-rows: 46px 1fr 214px;
+  grid-template-areas: "ka screen util" "ka screen kb" "oct screen grid";
   --k: 78px;
 }
 #stage.portrait {
-  width: 744px; height: 1133px; padding: 18px; gap: 10px;
+  width: 744px; height: 943px; padding: 18px; gap: 10px;
   grid-template-columns: 1fr;
-  grid-template-rows: 104px 466px 112px 1fr 56px 180px;
-  grid-template-areas: "ka" "screen" "kb" "grid" "oct" "keys";
+  grid-template-rows: 104px 466px 112px 1fr 56px;
+  grid-template-areas: "ka" "screen" "kb" "grid" "oct";
   --k: 62px;
 }
 .area { min-width: 0; min-height: 0; }
@@ -50,7 +50,6 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .screen-wrap { grid-area: screen; display: grid; place-items: center; }
 .knobs-b { grid-area: kb; }
 .grid { grid-area: grid; }
-.keys { grid-area: keys; }
 .util { grid-area: util; }
 .portrait .util { grid-area: oct; justify-self: end; align-self: center; }
 
@@ -82,7 +81,10 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
          box-shadow: inset 0 0 0 1px #2e2e33, inset 0 2px 10px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.05); }
 .landscape .bezel { width: 476px; }
 .portrait .bezel { width: 466px; }
-#screen { width: 100%; height: 100%; background: #000; border-radius: 6px; image-rendering: auto; }
+.bezel > canvas { grid-area: 1 / 1; }
+#screen, #screenGL { width: 100%; height: 100%; background: #000; border-radius: 6px; image-rendering: auto; }
+#screenGL[hidden] { display: none; }
+#screen.under { visibility: hidden; }
 #screen.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
 
 /* ------------------------------------------------------------------ knobs */
@@ -158,7 +160,15 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .portrait .btn .sub { margin: 0; font-size: 9.5px; }
 
 /* ------------------------------------------------------------------ the keys: two rows, as on the unit */
-.keys { display: flex; }
+/* the keyboard's own tray below the panel: its height is the player's (the handle), the panel fits above it */
+.dock { position: absolute; display: flex; flex-direction: column; touch-action: none; padding: 16px 16px 14px;
+        background: linear-gradient(180deg, var(--body-hi), var(--body-lo)); border-radius: 26px;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.03); }
+.grip { position: absolute; left: 50%; top: 0; width: 140px; height: 18px; margin-left: -70px; display: grid; place-items: center;
+        cursor: ns-resize; touch-action: none; z-index: 1; outline: none; }
+.grip i { width: 54px; height: 5px; border-radius: 3px; background: #4a4a52; transition: background .15s, width .15s; }
+.grip:hover i, .grip:focus-visible i, .grip.drag i { background: var(--accent); width: 72px; }
+.keys { display: flex; flex: 1; min-height: 0; }
 .keybed { position: relative; flex: 1; background: var(--tray); border-radius: 20px; touch-action: none;
           box-shadow: inset 0 2px 8px rgba(0,0,0,.6); }
 .key { position: absolute; top: 0; height: 50%; display: grid; place-items: center; touch-action: none; }
@@ -285,3 +295,7 @@ kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid #55555c; 
 .lib-btn { padding: 0 10px; }
 .brand b.long { font-size: 14px; letter-spacing: .08em; }
 .brand b.long + small { display: none; }
+/* the header's name: whole for Skiff; a long firmware name shrinks, then ends in an ellipsis */
+.brand small { display: none; }
+.brand b { flex: 0 0 auto; }
+.brand b.long { flex: 0 1 auto; }
