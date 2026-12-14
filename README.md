@@ -20,6 +20,7 @@ It runs the real Skiff 2.8 firmware, entirely on the device, with no network nee
 - **Sound in Silent mode.** The web version asks iOS to play like a music app, so Silent mode doesn't mute it. The ⋯ menu has a test beep to check the sound path.
 - **Adjustable keyboard.** Drag the handle above the keys up to make them bigger, up to half the screen; the panel above always fills the rest of the screen. Its rows give up height first, so the knobs and buttons stay full size as long as they can. When the space above the keys gets wider than it is tall, the panel switches to the side-by-side layout. Drag down to make the keys smaller, or double-tap the handle to put it back. The size is remembered separately for landscape and portrait.
 - **Lights and icons.** The button and key lights work as on the unit, including breathing, dim and the green PLAY, and every button has an icon.
+- **Drum pads.** In ⋯ › Play with, choose Drum pads to swap the keyboard for 16 pads. They are the 16 keys from the first C, with pad 1 at the bottom left. On a DRUM or DRUM‑X track that C is the kick, so the pads follow the General MIDI pad map that most pad controllers use: kick, rim, snare, clap, hats, toms, crash, ride. On other tracks they play notes. The grid is 8 × 2 or 4 × 4, whichever keeps the pads squarest at the current size. Each strike is its own hit; sliding a finger doesn't play the next pad. The pads have their own size setting, separate from the keys.
 - **Edge to edge.** The orange body fills the whole screen, under the status bar and the home indicator. The knobs and buttons stay below the strip iPadOS blurs at the top.
 - **No accidental zoom.** iOS's magnifier, text selection and double-tap zoom are off while you play.
 - **Updates on the next open.** A new version downloads in the background. If you haven't switched the player on yet, the app reloads into it straight away.
@@ -78,7 +79,7 @@ FM1Skiff.swiftpm/         the iOS app (Swift Playgrounds / Xcode)
   App/MIDIBridge.swift        CoreMIDI in → the FM-1's MIDI IN
   Web/                        a copy of web/ (tools/sync-web.sh)
 tools/smoke.mjs           headless test: boots Skiff at iPad mini sizes, presses keys, takes screenshots
-tools/hub-test.mjs        headless test of the firmware library, with a stand-in emulator and a local copy of the Hub's packages
+tools/hub-test.mjs, tools/pads-test.mjs        headless test of the firmware library, with a stand-in emulator and a local copy of the Hub's packages
 tools/sync-web.sh         copies web/ into the app package
 ```
 

@@ -184,6 +184,23 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .key.c .cap::before { content: ""; position: absolute; left: 50%; bottom: 8%; width: 5px; height: 5px; margin-left: -2.5px;
                       border-radius: 50%; background: #55555c; }
 
+/* drum pads: the keys from the first C as a 4 x 4 or 8 x 2 grid (app.js places them); square-ish, rubbery, the key's
+   LED a bar along the bottom, the drum's General MIDI name in the corner */
+.key.off { display: none; }
+.key .pad-name { display: none; }
+.pads .key { padding: 5px; }
+.pads .key .cap { width: 100%; height: 100%; border-radius: 14px;
+                  background: radial-gradient(120% 90% at 50% 0%, #26262a, #121214 70%); }
+.pads .key .slit { top: auto; bottom: 9px; width: 34%; height: 4px; min-width: 0; }
+.pads .key.c .cap::before { display: none; }
+.pads .key .pad-name { display: block; position: absolute; left: 10px; top: 9px; font: 11px/1 var(--dot); letter-spacing: .04em;
+                       color: #9a9aa2; pointer-events: none; white-space: nowrap; }
+.pads .key .note { right: 13px; top: 14px; bottom: auto; }
+.pads .key.lit .cap { box-shadow: inset 0 0 0 1.5px var(--edge), inset 0 0 22px rgba(255,255,255,.10), 0 3px 0 #040405; }
+.pads .key.held .cap { transform: scale(.97); background: radial-gradient(120% 90% at 50% 0%, #3a2a18, #171210 75%);
+                       box-shadow: inset 0 0 0 2.5px var(--accent), 0 0 18px rgba(255,159,46,.4); }
+.pads .key.held .pad-name { color: var(--accent); }
+
 @media (prefers-reduced-motion: reduce) {
   .btn.breath, .key.breath .slit { animation: none; }
   .btn.breath { background: #aca592; }

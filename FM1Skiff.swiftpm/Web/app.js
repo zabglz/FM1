@@ -18,6 +18,9 @@ const BLACK = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25];
 const BLACK_AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];
 const NOTE = ["F", "F♯", "G", "G♯", "A", "A♯", "B", "C", "C♯", "D", "D♯", "E"];
 const keyName = (k) => NOTE[k % 12] + (3 + Math.floor((k + 5) / 12));
+const PAD_FIRST = 7;                                 // the first C
+const GM_PADS = ["KICK", "RIM", "SNARE", "CLAP", "SNARE 2", "LO TOM", "CL HAT", "TOM", "PED HAT", "TOM", "OP HAT",
+                 "MID TOM", "HI TOM", "CRASH", "HI TOM", "RIDE"];
 
 const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fm1);
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -74,7 +77,13 @@ function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(prefs));
 const DESIGN = { landscape: [1133, 452], portrait: [744, 777] };
 const KEYS = { landscape: { def: 0.25, min: 0.17 }, portrait: { def: 0.18, min: 0.12 }, max: 0.5 };
 const dock = $("dock");
-const keysShare = (mode) => clamp(+(prefs.keys && prefs.keys[mode]) || KEYS[mode].def, KEYS[mode].min, KEYS.max);
+// the play surface: the FM-1's keys, or 16 drum pads (bigger by default); each keeps its own size, upright and across
+const PADS_DEF = { landscape: 0.42, portrait: 0.38 };
+const surface = () => (prefs.surface === "pads" ? "pads" : "keys");
+const shareKey = (mode) => (surface() === "pads" ? `pads-${mode}` : mode);
+const defShare = (mode) => (surface() === "pads" ? PADS_DEF[mode] : KEYS[mode].def);
+const keysShare = (mode) => clamp(+(prefs.keys && prefs.keys[shareKey(mode)]) || defShare(mode), KEYS[mode].min, KEYS.max);
+let bedW = 1100, bedH = 150;                       // the keys' (or pads') area, for the pads' grid
 let fitMode = "landscape", fitH = 744;
 const TOP_CLEAR = 34;   // points below the reported top inset that iPadOS still blurs (its status bar, window controls)
 let screenReady = false;                            // fitScreen (below) once the screen's canvas is set up
@@ -111,6 +120,8 @@ function fit(live = false) {
   Object.assign(stage.style, { left: "0px", top: "0px", width: `${W}px`, height: `${H}px`, transform: `scale(${s})` });
   Object.assign(dock.style, { left: "0px", top: `${vh - b - keysH}px`, width: `${vw}px`, height: `${keysH + b}px`,
                               padding: `16px ${16 + r}px ${14 + b}px ${16 + l}px` });
+  bedW = vw - l - r - 32; bedH = keysH - 30;
+  if (screenReady) layoutSurface();
   if (screenReady && !live) fitScreen();
 }
 addEventListener("resize", fit);
@@ -125,7 +136,7 @@ for (const t of ["touchstart", "touchmove"]) for (const part of [stage, dock])
 // the keyboard's handle: drag up for bigger keys (the panel shrinks to fit), down for smaller; double-tap: as it was
 const grip = $("grip");
 function setKeys(share, live) {
-  prefs.keys = Object.assign({}, prefs.keys, { [fitMode]: clamp(share, KEYS[fitMode].min, KEYS.max) });
+  prefs.keys = Object.assign({}, prefs.keys, { [shareKey(fitMode)]: clamp(share, KEYS[fitMode].min, KEYS.max) });
   grip.setAttribute("aria-valuenow", Math.round(100 * keysShare(fitMode)));
   fit(live);
   if (!live) savePrefs();
@@ -150,7 +161,7 @@ const gripEnd = (e) => {
   grip.classList.remove("drag");
   if (moved) { setKeys(keysShare(fitMode), false); gripTap = 0; return; }
   const now = e.timeStamp;
-  if (e.type === "pointerup" && now - gripTap < 350) { gripTap = 0; setKeys(KEYS[fitMode].def, false); }
+  if (e.type === "pointerup" && now - gripTap < 350) { gripTap = 0; setKeys(defShare(fitMode), false); }
   else gripTap = now;
 };
 for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) grip.addEventListener(t, gripEnd);
@@ -235,15 +246,43 @@ const PITCH = 100 / 16;
 function makeKey(k, centre, row) {
   const d = el("div", `key ${row}` + (k % 12 === 7 ? " c" : ""), keybed);
   d.dataset.key = k;
-  d.style.left = `${centre - PITCH / 2}%`;
-  d.style.width = `${PITCH}%`;
+  d.style.left = d.dataset.l = `${centre - PITCH / 2}%`;
+  d.style.width = d.dataset.w = `${PITCH}%`;
   const cap = el("div", "cap", d);
   el("div", "slit", cap);
+  if (k >= PAD_FIRST && k < PAD_FIRST + 16) el("span", "pad-name", cap, GM_PADS[k - PAD_FIRST]);
   el("span", "note", d, keyName(k));
   keys[k] = d;
 }
 WHITE.forEach((k, i) => makeKey(k, (i + 0.5) * PITCH, "white"));
 BLACK_AFTER.forEach((a, j) => makeKey(BLACK[j], (a + 1) * PITCH, "black"));
+
+// Drum pads: the same 16 keys from the first C, laid out as a pad grid, first pad at the bottom left. On a DRUM or
+// DRUM-X track that C is the General MIDI kick, so the pads play the GM pad map (36-51) as pad controllers do;
+// on any other track they play notes. The grid takes the shape that keeps the pads squarest: 8 x 2 or 4 x 4.
+let padCols = -1;
+function layoutSurface() {
+  const pads = surface() === "pads";
+  const squareness = (c) => Math.abs(Math.log((bedW / c) / (bedH / (16 / c))));
+  const cols = !pads ? 0 : squareness(8) <= squareness(4) ? 8 : 4;
+  if (cols === padCols) return;
+  padCols = cols;
+  keybed.classList.toggle("pads", pads);
+  keybed.style.setProperty("--pad-cols", cols);
+  keys.forEach((d, k) => {
+    const i = k - PAD_FIRST;
+    if (!pads) {
+      d.classList.remove("off");
+      Object.assign(d.style, { left: d.dataset.l, width: d.dataset.w, top: "", height: "" });
+      return;
+    }
+    d.classList.toggle("off", i < 0 || i >= 16);
+    if (i < 0 || i >= 16) return;
+    const rows = 16 / cols, c = i % cols, r = Math.floor(i / cols);
+    Object.assign(d.style, { left: `${(100 * c) / cols}%`, width: `${100 / cols}%`,
+                             top: `${(100 * (rows - 1 - r)) / rows}%`, height: `${100 / rows}%` });
+  });
+}
 
 // ------------------------------------------------------------------ input: buttons
 const btnBy = new Map(), keyBy = new Map();         // pointer / key code -> button bit or key index
@@ -295,7 +334,7 @@ keybed.addEventListener("pointerdown", (e) => {
   if (k >= 0) { keyBy.set("p" + e.pointerId, k); syncKeys(); }
 });
 keybed.addEventListener("pointermove", (e) => {                // a finger sliding along the keys plays each one
-  if (!keyPtrs.has(e.pointerId)) return;
+  if (!keyPtrs.has(e.pointerId) || padCols > 0) return;     // pads: each strike its own, no sliding along
   const id = "p" + e.pointerId, k = keyAt(e.clientX, e.clientY);
   if (k < 0) { if (keyBy.delete(id)) syncKeys(); }
   else if (keyBy.get(id) !== k) { keyBy.set(id, k); syncKeys(); }
@@ -924,6 +963,21 @@ for (const b of document.querySelectorAll("[data-skin]"))
   b.addEventListener("click", () => { prefs.skin = b.dataset.skin; savePrefs(); paintSkin(); });
 paintSkin();
 screenReady = true;
+layoutSurface();
+function paintSurface() {
+  for (const b of document.querySelectorAll("[data-surface]")) b.setAttribute("aria-checked", b.dataset.surface === surface());
+}
+for (const b of document.querySelectorAll("[data-surface]"))
+  b.addEventListener("click", () => {
+    if (b.dataset.surface === surface()) return;
+    releaseAll();
+    prefs.surface = b.dataset.surface;
+    savePrefs();
+    paintSurface();
+    fit();
+    grip.setAttribute("aria-valuenow", Math.round(100 * keysShare(fitMode)));
+  });
+paintSurface();
 fitScreen();
 const notesBox = $("noteNames");
 notesBox.checked = !!prefs.notes;
