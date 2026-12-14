@@ -20,6 +20,7 @@ const NOTE = ["F", "F♯", "G", "G♯", "A", "A♯", "B", "C", "C♯", "D", "D�
 const keyName = (k) => NOTE[k % 12] + (3 + Math.floor((k + 5) / 12));
 
 const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fm1);
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const STORE = "skiff-emu-flash";            // the same key as Skiff's own Try page
 const PREFS = "fm1-skiff-prefs";
 const $ = (id) => document.getElementById(id);
@@ -74,6 +75,7 @@ const KEYS = { landscape: { def: 0.25, min: 0.17 }, portrait: { def: 0.18, min: 
 const dock = $("dock");
 const keysShare = (mode) => clamp(+(prefs.keys && prefs.keys[mode]) || KEYS[mode].def, KEYS[mode].min, KEYS.max);
 let fitMode = "landscape", fitH = 744;
+const TOP_CLEAR = 34;                               // the status bar and window controls' strip, in points
 let screenReady = false;                            // fitScreen (below) once the screen's canvas is set up
 const probe = document.createElement("div");
 probe.className = "safe-probe";
@@ -87,10 +89,15 @@ function fit(live = false) {
   fitMode = mode;
   fitH = h;
   const keysH = Math.round(h * keysShare(mode)), gap = 6, above = h - keysH - gap;
-  const [dw, dh] = DESIGN[mode], s = Math.min(w / dw, above / dh);
+  // iPadOS draws its status bar and the window controls over the top strip (blurring what is under it), and a web
+  // app is not always told: the body runs up to the edge, its controls start below the strip
+  const lift = IOS ? Math.max(0, TOP_CLEAR - t) : 0;
+  const [dw, dh] = DESIGN[mode], s = Math.min(w / dw, (above - lift) / dh);
+  stage.style.setProperty("--lift", `${lift / s}px`);
+  stage.style.setProperty("--extra", `${Math.max(0, (above - lift) / s - dh)}px`);   // height to spare: the panel takes it
   stage.style.left = `${l + w / 2}px`;
-  stage.style.top = `${t + above / 2}px`;
-  stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+  stage.style.top = `${t}px`;                        // at the top: any height to spare goes above the keys
+  stage.style.transform = `translate(-50%, 0) scale(${s})`;
   Object.assign(dock.style, { left: `${l}px`, top: `${t + h - keysH}px`, width: `${w}px`, height: `${keysH}px` });
   if (screenReady && !live) fitScreen();
 }
@@ -800,7 +807,6 @@ async function switchOn() {
 // everything else looking as it should. Ask for "playback" instead, as a music app does: the Audio Session API where
 // Safari has it, and a quiet looping <audio> element, started in the same tap, which takes the page into the media
 // category on older iOS. (The iOS app sets its own audio session: neither is needed there.)
-const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 let quietEl = null;
 function quietWav() {
   const n = 4000, b = new DataView(new ArrayBuffer(44 + n * 2));

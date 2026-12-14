@@ -24,21 +24,21 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 
 /* ------------------------------------------------------------------ the stage */
 #stage {
-  position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; touch-action: none; display: grid;
+  position: absolute; left: 50%; top: 0; transform-origin: 50% 0; touch-action: none; display: grid;
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255,255,255,.045), transparent 60%),
     linear-gradient(180deg, var(--body-hi), var(--body-lo));
   border-radius: 26px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.03);
 }
 #stage.landscape {
-  width: 1133px; height: 554px; padding: 18px 20px; gap: 14px 18px;
+  width: 1133px; height: calc(554px + var(--lift, 0px) + var(--extra, 0px)); padding: calc(18px + var(--lift, 0px)) 20px 18px; gap: 14px 18px;
   grid-template-columns: 196px 476px 1fr;
   grid-template-rows: 46px 1fr 214px;
   grid-template-areas: "ka screen util" "ka screen kb" "oct screen grid";
   --k: 78px;
 }
 #stage.portrait {
-  width: 744px; height: 943px; padding: 18px; gap: 10px;
+  width: 744px; height: calc(943px + var(--lift, 0px) + var(--extra, 0px)); padding: calc(18px + var(--lift, 0px)) 18px 18px; gap: 10px;
   grid-template-columns: 1fr;
   grid-template-rows: 104px 466px 112px 1fr 56px;
   grid-template-areas: "ka" "screen" "kb" "grid" "oct";
