@@ -28,17 +28,17 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255,255,255,.045), transparent 60%),
     linear-gradient(180deg, var(--body-hi), var(--body-lo));
-  border-radius: 26px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.03);
+  border-radius: 0 0 22px 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.03);
 }
 #stage.landscape {
-  padding: calc(18px + var(--lift, 0px)) 20px 18px; gap: 14px 18px;
+  padding: calc(18px + var(--lift, 0px)) calc(20px + var(--sr, 0px)) 18px calc(20px + var(--sl, 0px)); gap: 14px 18px;
   grid-template-columns: minmax(196px, 1fr) var(--sw, 476px) minmax(385px, 2fr);
   grid-template-rows: 46px minmax(192px, 1fr) minmax(150px, 214px);
   grid-template-areas: "ka screen util" "ka screen kb" "oct screen grid";
   --k: 78px;
 }
 #stage.portrait {
-  padding: calc(18px + var(--lift, 0px)) 18px 18px; gap: 10px;
+  padding: calc(18px + var(--lift, 0px)) calc(18px + var(--sr, 0px)) 18px calc(18px + var(--sl, 0px)); gap: 10px;
   grid-template-columns: 1fr;
   grid-template-rows: 104px var(--sw, 466px) 112px minmax(129px, 180px) 56px; align-content: space-evenly;
   grid-template-areas: "ka" "screen" "kb" "grid" "oct";
@@ -161,7 +161,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 /* ------------------------------------------------------------------ the keys: two rows, as on the unit */
 /* the keyboard's own tray below the panel: its height is the player's (the handle), the panel fits above it */
 .dock { position: absolute; display: flex; flex-direction: column; touch-action: none; padding: 16px 16px 14px;
-        background: linear-gradient(180deg, var(--body-hi), var(--body-lo)); border-radius: 26px;
+        background: linear-gradient(180deg, var(--body-hi), var(--body-lo)); border-radius: 22px 22px 0 0;
         box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.03); }
 .grip { position: absolute; left: 50%; top: 0; width: 140px; height: 18px; margin-left: -70px; display: grid; place-items: center;
         cursor: ns-resize; touch-action: none; z-index: 1; outline: none; }

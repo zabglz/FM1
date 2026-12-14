@@ -76,7 +76,7 @@ const KEYS = { landscape: { def: 0.25, min: 0.17 }, portrait: { def: 0.18, min: 
 const dock = $("dock");
 const keysShare = (mode) => clamp(+(prefs.keys && prefs.keys[mode]) || KEYS[mode].def, KEYS[mode].min, KEYS.max);
 let fitMode = "landscape", fitH = 744;
-const TOP_CLEAR = 34;                               // the status bar and window controls' strip, in points
+const TOP_CLEAR = 34;   // points below the reported top inset that iPadOS still blurs (its status bar, window controls)
 let screenReady = false;                            // fitScreen (below) once the screen's canvas is set up
 const probe = document.createElement("div");
 probe.className = "safe-probe";
@@ -84,27 +84,33 @@ document.body.appendChild(probe);
 function fit(live = false) {
   const cs = getComputedStyle(probe);
   const [t, r, b, l] = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"].map((k) => parseFloat(cs[k]) || 0);
-  const w = window.innerWidth - l - r, h = window.innerHeight - t - b;
+  // the body runs edge to edge, under the status bar and the home indicator; only its controls keep to the safe area
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = vw - l - r, h = vh - t - b;
   const mode = h > w * 1.08 ? "portrait" : "landscape";     // the window's: the keyboard's size is kept for each
   fitMode = mode;
   fitH = h;
-  const keysH = Math.round(h * keysShare(mode)), gap = 6, above = h - keysH - gap;
-  // iPadOS draws its status bar and the window controls over the top strip (blurring what is under it), and a web
-  // app is not always told: the body runs up to the edge, its controls start below the strip
-  const lift = IOS ? Math.max(0, TOP_CLEAR - t) : 0;
+  const keysH = Math.round(h * keysShare(mode)), gap = 6;
+  // iPadOS blurs the strip under its status bar and window controls well below the inset it reports (or reports
+  // none): the controls start below that strip, the orange runs up to the edge behind it
+  const clear = IOS ? Math.max(t + TOP_CLEAR, TOP_CLEAR + 22) : t;
+  const stageH = vh - b - keysH - gap, above = stageH - clear;
   // the panel's own layout follows the space left above the keys: side by side once it is wider than tall
-  const layout = above - lift > w * 0.85 ? "portrait" : "landscape";
+  const layout = above > w * 0.85 ? "portrait" : "landscape";
   if (!stage.classList.contains(layout)) { stage.classList.remove("landscape", "portrait"); stage.classList.add(layout); }
-  // the panel fills all the space above the keys: scaled so its smallest layout fits, then as wide and tall as the
-  // space is at that scale; the screen takes what height it can, the side columns (or the rows, upright) the rest
-  const [dw, dh] = DESIGN[layout], s = Math.min(w / dw, (above - lift) / dh);
-  const W = w / s, H = above / s, inner = H - lift / s - 36;
-  const S = layout === "landscape" ? Math.min(inner, W - 40 - 36 - 196 - 385)
-                                 : Math.min(inner - (104 + 112 + 129 + 56 + 40), W - 100, 760);
-  stage.style.setProperty("--lift", `${lift / s}px`);
+  // the panel fills the whole width and all the height above the keys: scaled so its smallest layout fits, then as
+  // wide and tall as the space is at that scale; the screen takes what height it can, the side columns (or rows) the rest
+  const [dw, dh] = DESIGN[layout], s = Math.min(w / dw, above / dh);
+  const W = vw / s, H = stageH / s, inner = above / s - 36;
+  const S = layout === "landscape" ? Math.min(inner, w / s - 40 - 36 - 196 - 385)
+                                 : Math.min(inner - (104 + 112 + 129 + 56 + 40), w / s - 100, 760);
+  stage.style.setProperty("--lift", `${clear / s}px`);
+  stage.style.setProperty("--sl", `${l / s}px`);
+  stage.style.setProperty("--sr", `${r / s}px`);
   stage.style.setProperty("--sw", `${Math.floor(Math.max(S, 300))}px`);
-  Object.assign(stage.style, { left: `${l}px`, top: `${t}px`, width: `${W}px`, height: `${H}px`, transform: `scale(${s})` });
-  Object.assign(dock.style, { left: `${l}px`, top: `${t + h - keysH}px`, width: `${w}px`, height: `${keysH}px` });
+  Object.assign(stage.style, { left: "0px", top: "0px", width: `${W}px`, height: `${H}px`, transform: `scale(${s})` });
+  Object.assign(dock.style, { left: "0px", top: `${vh - b - keysH}px`, width: `${vw}px`, height: `${keysH + b}px`,
+                              padding: `16px ${16 + r}px ${14 + b}px ${16 + l}px` });
   if (screenReady && !live) fitScreen();
 }
 addEventListener("resize", fit);
@@ -1154,8 +1160,20 @@ function toast(t) {
 window.fm1Toast = toast;
 
 // ------------------------------------------------------------------ offline: the service worker (web version)
-if (!NATIVE && "serviceWorker" in navigator && location.protocol === "https:")
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+// A new version installs in the background and takes over at once (sw.js); if that happens before the player is
+// switched on, the page reloads into it, so an update shows on the first open rather than the second
+if (!NATIVE && "serviceWorker" in navigator && location.protocol === "https:") {
+  const hadWorker = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadWorker || reloading) return;
+    if (!node && !$("start").hidden) { reloading = true; location.reload(); }
+    else toast("An update is ready: close and reopen the app to use it.");
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    .then((reg) => { reg.update().catch(() => {}); })
+    .catch(() => {});
+}
 
 // in the app the audio may start without a tap; elsewhere the button waits for one
 if (NATIVE) switchOn();

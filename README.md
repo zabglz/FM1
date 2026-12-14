@@ -20,7 +20,9 @@ It runs the real Skiff 2.8 firmware, entirely on the device, with no network nee
 - **Sound in Silent mode.** The web version asks iOS to play like a music app, so Silent mode doesn't mute it. The ⋯ menu has a test beep to check the sound path.
 - **Adjustable keyboard.** Drag the handle above the keys up to make them bigger, up to half the screen; the panel above always fills the rest of the screen. Its rows give up height first, so the knobs and buttons stay full size as long as they can. When the space above the keys gets wider than it is tall, the panel switches to the side-by-side layout. Drag down to make the keys smaller, or double-tap the handle to put it back. The size is remembered separately for landscape and portrait.
 - **Lights and icons.** The button and key lights work as on the unit, including breathing, dim and the green PLAY, and every button has an icon.
-- **No accidental zoom.** iOS's magnifier, text selection and double-tap zoom are off while you play, and the panel stays clear of the status bar.
+- **Edge to edge.** The orange body fills the whole screen, under the status bar and the home indicator. The knobs and buttons stay below the strip iPadOS blurs at the top.
+- **No accidental zoom.** iOS's magnifier, text selection and double-tap zoom are off while you play.
+- **Updates on the next open.** A new version downloads in the background. If you haven't switched the player on yet, the app reloads into it straight away.
 - **Firmware library.** The **Firmware** button at the top lists every firmware on the FM‑1 Firmware Hub, with pictures, authors and a search box. Tap one to download it and play it. You can also open a `.fwsc` file from the Files app, for example M‑VAVE's own firmware or a build of your own.
   - The first time, it also downloads the FM‑1 emulator (by Joakim Eriksson) that runs them, the same engine as the Hub's own player.
   - Everything is kept on the iPad afterwards, so a firmware you have played before starts offline.
