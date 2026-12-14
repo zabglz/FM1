@@ -147,12 +147,44 @@
       <button type="button" id="libOpenFile">Open .fwsc…</button>
       <input type="file" id="libFile" accept=".fwsc,application/octet-stream" hidden>
     </div>
+    <div class="lib-kinds" id="libKinds" role="radiogroup" aria-label="Kind of firmware"></div>
+    <div class="lib-bar">
+      <span class="lib-count" id="libCount"></span>
+      <div class="lib-sort" role="radiogroup" aria-label="Sort by">
+        <button type="button" data-sort="popular" role="radio">Popular</button>
+        <button type="button" data-sort="week" role="radio">This week</button>
+        <button type="button" data-sort="new" role="radio">Newest</button>
+        <button type="button" data-sort="az" role="radio">A–Z</button>
+      </div>
+    </div>
     <p class="lib-status" id="libStatus" hidden></p>
     </div>
     <div id="libList" class="lib-list"></div>
     <p class="hint">Firmwares from <a href="https://thefirmwarehub.com" target="_blank" rel="noopener">The FM-1 Firmware Hub</a>, run by the FM-1 emulator as the Hub's own player does.
       The first one downloads the emulator, and each firmware is downloaded once, then kept on this device to play offline.
-      Skiff is built in, with its sharp screen. Your saves stay with each firmware.</p>
+      Skiff is built in, with its sharp screen. Your saves stay with each firmware.
+      Kinds and play counts are the Hub's.</p>
+  </div>
+  <!-- one firmware's details, over the library: what it is, play it, remove it -->
+  <div class="fw-detail-back" id="fwDetailBack" hidden>
+    <div class="fw-detail" role="dialog" aria-modal="true" aria-labelledby="fwdName">
+      <button type="button" class="close fwd-close" id="fwdClose" aria-label="Back to the list">Back</button>
+      <div class="fwd-head">
+        <span class="shot" id="fwdShot"></span>
+        <div class="fwd-title">
+          <h2 id="fwdName"></h2>
+          <p class="fwd-by" id="fwdBy"></p>
+          <div class="fwd-tags" id="fwdTags"></div>
+        </div>
+      </div>
+      <p class="fwd-about" id="fwdAbout"></p>
+      <p class="fwd-stats" id="fwdStats"></p>
+      <div class="fwd-actions">
+        <button type="button" class="primary" id="fwPlay">Play</button>
+        <button type="button" class="danger" id="fwRemove">Remove from this device…</button>
+        <a class="fwd-link" id="fwdPage" target="_blank" rel="noopener noreferrer">Project page</a>
+      </div>
+    </div>
   </div>
 </div>
 

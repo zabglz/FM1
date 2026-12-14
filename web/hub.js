@@ -14,6 +14,8 @@ const MIRROR = "https://raw.githubusercontent.com/EJTH/fm-mate-thefirmwarehub-mi
 const CACHE = "fm1-hub-v1";
 export const CLOCKS = [60, 80, 100, 120, 160, 200, 240];
 export const DEFAULT_MHZ = 100;
+// the Hub's kinds of firmware, as its catalog names them
+export const KINDS = ["synth", "groove", "drums", "chords", "tracker", "other", "dev"];
 
 // ------------------------------------------------------------------ fetching
 // over the app's own fetcher in the iOS app (no CORS), else straight
@@ -49,8 +51,9 @@ const httpsUrl = (u, base) => { try { const x = new URL(u, base); return x.proto
 export async function loadCatalog() {
   if (catalog) return catalog;
   const own = await (await fetch("hub/firmwares.json")).json();
-  let shots = {};
+  let shots = {}, meta = {};
   try { shots = await (await fetch("hub/shots.json")).json(); } catch { /* cards without pictures */ }
+  try { meta = (await (await fetch("hub/meta.json")).json()).fw || {}; } catch { /* no kinds or counts */ }
   const list = own.firmwares.filter((f) => f.package || f.installer);
   // the Hub's newer firmwares, not yet in the bundled list (online only; quietly skipped offline)
   const known = new Set(list.flatMap((f) => [f.id, f.hub]).filter(Boolean));
@@ -59,7 +62,21 @@ export async function loadCatalog() {
     const at = h.pkg && httpsUrl(h.pkg, HUB);
     if (!at) continue;
     list.push({ id: h.id, hub: h.id, name: String(h.name || h.id), version: h.version == null ? "" : String(h.version),
-                author: String(h.author || ""), about: String(h.description || h.desc || ""), package: at, untested: true });
+                author: String(h.author || ""), about: String(h.what || h.description || h.desc || ""), package: at, untested: true });
+  }
+  // what the library groups and sorts by: the Hub's live catalog when online, else the copy that came with the app
+  const live = new Map((await hubCatalog()).filter((h) => h && typeof h.id === "string").map((h) => [h.id, h]));
+  for (const f of list) {
+    const h = live.get(f.hub || f.id), m = meta[f.hub || f.id] || {};
+    const kind = h ? (Array.isArray(h.kind) ? h.kind[0] : h.kind) : m.k;
+    f.kind = KINDS.includes(kind) ? kind : "other";
+    f.gen = h ? !!h.generative : !!m.g;
+    f.installs = Math.max(0, +(h ? h.installs : m.i) || 0);
+    f.week = Math.max(0, +(h ? h.installs7 : m.w) || 0);
+    f.added = String((h ? h.added : m.a) || "").slice(0, 10);
+    // its project page: the list's own link, or the Hub's owner/name on GitHub (https only, never a script URL)
+    f.page = typeof f.repo === "string" && /^https:\/\/github\.com\//.test(f.repo) ? f.repo
+           : h && typeof h.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(h.repo) ? `https://github.com/${h.repo}` : null;
   }
   for (const f of list) {
     f.shot = shots[f.id]?.v ? `${EMU_SITE}shots/${encodeURIComponent(f.id)}.webp?v=${shots[f.id].v}` : null;

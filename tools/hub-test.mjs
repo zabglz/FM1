@@ -147,6 +147,10 @@ check(found.length >= 1 && found.every((t) => /felucca|salt/i.test(t)), `search 
 await page.fill("#libSearch", "");
 await page.waitForTimeout(300);
 await page.click(".fw[data-id=felucca]");
+await page.waitForSelector("#fwDetailBack:not([hidden])");
+check((await page.textContent("#fwdName")) === (await page.textContent(".fw[data-id=felucca] .name")) && await page.isVisible("#fwPlay"),
+      "a card opens its details, with Play");
+await page.click("#fwPlay");
 await page.waitForFunction(() => document.getElementById("libBack").hidden, null, { timeout: 15000 });
 await page.waitForTimeout(600);
 check((await page.textContent("#sheetTitle")).startsWith("Felucca"), "the menu names the firmware");
@@ -220,6 +224,7 @@ await page.waitForSelector(".fw[data-id=skiff]");
 const onDev = await page.locator("h3", { hasText: "On this device" }).count();
 check(onDev === 1 && await page.locator(".fw[data-id=felucca] .tag.now").count() === 1, "felucca is on this device, playing");
 await page.click(".fw[data-id=skiff]");
+await page.click("#fwPlay");
 await page.waitForFunction(() => document.getElementById("libBack").hidden, null, { timeout: 15000 });
 await page.waitForTimeout(1500);
 const s2 = await screenAt();
@@ -273,6 +278,31 @@ await tap("#libBtn");
 await page.setInputFiles("#libFile", { name: "nothing.fwsc", mimeType: "application/octet-stream", buffer: Buffer.from("tiny") });
 await page.waitForTimeout(300);
 check(/Could not open/.test(await page.textContent("#libStatus")), "a file that isn't a package is refused");
+
+// the kinds and the sort: Drums lists only drums, A-Z is in order
+await page.click("[data-chip=drums]");
+await page.click("[data-sort=az]");
+await page.waitForTimeout(300);
+const drumNames = await page.locator(".fw-grid .fw .name").allTextContents();
+const kbs = await page.locator(".fw-grid .fw .kb").allTextContents();
+check(drumNames.length > 5 && kbs.every((k) => k === "D")
+      && drumNames.every((n, i) => !i || drumNames[i - 1].localeCompare(n, undefined, { sensitivity: "base", numeric: true }) <= 0),
+      `Drums, A-Z (${drumNames.length}: ${drumNames.slice(0, 4).join(", ")}…)`);
+await page.click("[data-chip=all]");
+await page.click("[data-sort=popular]");
+
+// removing a firmware from its details: two taps, then it is off the device (and its saves with it)
+await page.click(".fw[data-id=felucca]");
+await page.waitForSelector("#fwRemove:visible");
+await page.click("#fwRemove");
+await page.click("#fwRemove");
+await page.waitForFunction(() => document.getElementById("fwDetailBack").hidden);
+await page.waitForTimeout(300);
+const gone = await page.evaluate(async () => {
+  const keys = await (await caches.open("fm1-hub-v1")).keys();
+  return !keys.some((r) => r.url.includes("/__cache/pkg/felucca"));
+});
+check(gone && await page.locator(".fw[data-id=felucca] .tag").count() === 0, "Remove from its details takes it off the device");
 await page.click("#libClose");
 
 check(errors.length === 0, `no errors ${JSON.stringify(errors)}`);

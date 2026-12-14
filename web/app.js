@@ -1041,6 +1041,7 @@ async function openLibrary() {
   if (libOpen()) return;
   releaseAll();
   closeSheet();
+  keepSkiffShot();
   libBack.hidden = false;
   libStatus.hidden = true;
   libList.textContent = "";
@@ -1049,64 +1050,198 @@ async function openLibrary() {
   onDevice = await Hub.cachedIds();
   paintLibrary();
 }
-function closeLibrary() { if (!libBusy) libBack.hidden = true; }
+function closeLibrary() { if (!libBusy) { closeDetail(); libBack.hidden = true; } }
 function libSay(t) { libStatus.textContent = t; libStatus.hidden = !t; }
+// the Hub's kinds, as chips: a colour and a letter each, as on the cards
+const KIND = {
+  synth: { name: "Synth", letter: "S", color: "#4aa8ff" }, groove: { name: "Groovebox", letter: "G", color: "#ffad33" },
+  drums: { name: "Drums", letter: "D", color: "#ff5a4e" }, chords: { name: "Chords", letter: "C", color: "#5fd07a" },
+  tracker: { name: "Tracker", letter: "T", color: "#f2d24b" }, other: { name: "Other", letter: "O", color: "#b49cff" },
+  dev: { name: "Other", letter: "O", color: "#b49cff" },
+};
+const CHIPS = [["all", "All"], ["here", "On this device"], ["synth", "Synth"], ["groove", "Groovebox"], ["drums", "Drums"],
+               ["gen", "Generative"], ["chords", "Chords"], ["tracker", "Tracker"], ["other", "Other"]];
+const inChip = (f, chip) => chip === "all" || (chip === "here" ? isHere(f) : chip === "gen" ? !!f.gen
+  : chip === "other" ? f.kind === "other" || f.kind === "dev" || !f.kind : f.kind === chip);
+const isHere = (f) => f.id === "skiff" || onDevice.has(f.id);
+const SORTS = {
+  popular: (a, b) => b.installs - a.installs || a.name.localeCompare(b.name),
+  week: (a, b) => b.week - a.week || b.installs - a.installs || a.name.localeCompare(b.name),
+  new: (a, b) => (b.added || "").localeCompare(a.added || "") || a.name.localeCompare(b.name),
+  az: (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }),
+};
+const libChip = () => (CHIPS.some(([c]) => c === prefs.libChip) ? prefs.libChip : "all");
+const libSort = () => (SORTS[prefs.libSort] ? prefs.libSort : "popular");
+const fmtN = (n) => (n || 0).toLocaleString("en-US");
+// Skiff has no picture on the Hub: its tile shows its own screen, as it last was while the library opened
+const SKIFF_SHOT = "fm1-skiff-shot";
+function keepSkiffShot() {
+  if (engine !== "skiff" || current.id !== "skiff" || !canvas.width) return;
+  try {
+    const c = document.createElement("canvas");
+    c.width = c.height = 240;
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(canvas, 0, 0, 240, 240);
+    localStorage.setItem(SKIFF_SHOT, c.toDataURL("image/png"));
+  } catch { /* storage full: the bars */ }
+}
+function shotInto(pic, f) {
+  let src = f.shot;
+  if (f.id === "skiff") {
+    try { src = localStorage.getItem(SKIFF_SHOT); } catch { src = null; }
+    if (!src || !src.startsWith("data:image/png;base64,")) { pic.classList.add("skiff"); return; }
+  }
+  if (src) {
+    const im = el("img", "", pic);
+    im.loading = "lazy";
+    im.decoding = "async";
+    im.alt = "";
+    im.src = src;
+    im.onerror = () => im.remove();
+  }
+}
 function card(f, parent) {
   const c = el("button", "fw", parent);
   c.type = "button";
   c.dataset.id = f.id;
   const pic = elt("span", "shot", c);
-  if (f.id === "skiff") pic.classList.add("skiff");
-  else if (f.shot) {
-    const im = el("img", "", pic);
-    im.loading = "lazy";
-    im.decoding = "async";
-    im.alt = "";
-    im.src = f.shot;
-    im.onerror = () => im.remove();
-  }
-  const t = elt("span", "txt", c);
-  const h = elt("span", "name", t, f.name);
-  if (f.version) elt("small", "", h, " " + f.version);
-  if (f.author) elt("span", "by", t, f.author);
-  if (f.about) elt("span", "about", t, f.about);
-  const tags = elt("span", "tags", t);
-  if (f.id === current.id) elt("i", "tag now", tags, "Playing");
-  if (f.id === "skiff") elt("i", "tag", tags, "Built in");
-  else if (onDevice.has(f.id)) elt("i", "tag have", tags, "On this device");
-  if (f.untested) elt("i", "tag warn", tags, "New on the Hub · untested here");
-  if (f.minMhz > Hub.DEFAULT_MHZ) elt("i", "tag", tags, `Needs ${f.minMhz} MHz`);
-  if (f.board === "smk37" || /smk-?37/i.test(f.id)) elt("i", "tag warn", tags, "For the SMK-37");
+  shotInto(pic, f);
+  const k = KIND[f.kind] || KIND.other;
+  const kb = elt("i", "kb", pic, k.letter);
+  kb.style.background = k.color;
+  kb.title = k.name;
+  if (f.id === current.id) elt("i", "tag now", pic, "Playing");
+  else if (isHere(f)) elt("i", "tag have", pic, "✓");
+  elt("span", "name", c, f.name);
+  if (f.author) elt("span", "by", c, f.author);
+  c.setAttribute("aria-label", `${f.name}${f.author ? ", by " + f.author : ""}, ${k.name}`);
   return c;
+}
+function paintChips(items) {
+  const box = $("libKinds"), chip = libChip();
+  box.textContent = "";
+  for (const [id, name] of CHIPS) {
+    const n = items.filter((f) => inChip(f, id)).length;
+    if (!n && id !== "all" && id !== chip) continue;
+    const b = elt("button", "chip-k", box);
+    b.type = "button";
+    b.dataset.chip = id;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", id === chip);
+    const dot = KIND[id] || (id === "gen" ? { color: "#3fd6c8" } : id === "here" ? { color: "#8ff0b0" } : null);
+    if (dot) elt("i", "dot", b).style.background = dot.color;
+    elt("span", "", b, name);
+    elt("small", "", b, String(n));
+  }
+  for (const b of document.querySelectorAll("[data-sort]")) b.setAttribute("aria-checked", b.dataset.sort === libSort());
 }
 let libCatalog = null;
 async function paintLibrary() {
   libCatalog = libCatalog || await Hub.loadCatalog();
   const q = libSearch.value.trim().toLowerCase();
   const match = (f) => !q || q.split(/\s+/).every((w) => (f.search || `${f.name} ${f.author} ${f.about}`.toLowerCase()).includes(w));
-  const locals = Object.values(Hub.readLocals()).filter((f) => onDevice.has(f.id));
-  const hub = libCatalog.list;
-  const here = [SKIFF_CARD, ...locals, ...hub.filter((f) => onDevice.has(f.id))].filter(match);
-  const rest = hub.filter((f) => !onDevice.has(f.id) && match(f));
+  // Skiff is built in (and newer than the Hub's copy): its card, with the Hub's kind and counts
+  const hubSkiff = libCatalog.byId.get("skiff") || {};
+  const skiff = Object.assign({}, SKIFF_CARD, { kind: hubSkiff.kind || "groove", installs: hubSkiff.installs || 0,
+    week: hubSkiff.week || 0, added: hubSkiff.added || "", page: hubSkiff.page || null });
+  const locals = Object.values(Hub.readLocals()).filter((f) => onDevice.has(f.id))
+    .map((f) => Object.assign({ kind: "other", installs: 0, week: 0, added: "" }, f));
+  const all = [skiff, ...locals, ...libCatalog.list.filter((f) => f.id !== "skiff")];
+  const found = all.filter(match);
+  const chip = libChip(), order = SORTS[libSort()];
+  paintChips(found);
   libList.textContent = "";
-  if (here.length) { elt("h3", "", libList, "On this device"); const g = el("div", "fw-grid", libList); here.forEach((f) => card(f, g)); }
-  if (rest.length) {
-    elt("h3", "", libList, q ? `From the Hub · ${rest.length}` : `All firmwares · ${rest.length}`);
+  const grid = (title, list) => {
+    if (title) elt("h3", "", libList, title);
     const g = el("div", "fw-grid", libList);
     // a few hundred cards: the first ones now, the rest as the list scrolls near them
     let at = 0;
-    const more = () => { for (const end = Math.min(rest.length, at + 40); at < end; at++) card(rest[at], g); };
+    const more = () => { for (const end = Math.min(list.length, at + 48); at < end; at++) card(list[at], g); };
     more();
-    if (at < rest.length) {
+    if (at < list.length) {
       const sentinel = el("div", "more", libList);
       const io = new IntersectionObserver((es) => {
-        if (es.some((e) => e.isIntersecting)) { more(); if (at >= rest.length) { io.disconnect(); sentinel.remove(); } }
+        if (es.some((e) => e.isIntersecting)) { more(); if (at >= list.length) { io.disconnect(); sentinel.remove(); } }
       }, { root: libBack.querySelector(".sheet"), rootMargin: "600px" });
       io.observe(sentinel);
     }
+  };
+  if (chip === "all" && !q) {
+    // what is on the iPad first, then everything else
+    const here = found.filter(isHere).sort(order), rest = found.filter((f) => !isHere(f)).sort(order);
+    $("libCount").textContent = `${fmtN(found.length)} firmwares`;
+    if (here.length) grid("On this device", here);
+    if (rest.length) grid(`More from the Hub · ${rest.length}`, rest);
+  } else {
+    const list = found.filter((f) => inChip(f, chip)).sort(order);
+    $("libCount").textContent = `${CHIPS.find(([c]) => c === chip)[1]} · ${fmtN(list.length)}${q ? " found" : ""}`;
+    if (list.length) grid("", list);
+    else elt("p", "hint", libList, "Nothing matches that.");
   }
-  if (!here.length && !rest.length) elt("p", "hint", libList, "Nothing matches that.");
 }
+$("libKinds").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-chip]");
+  if (!b) return;
+  prefs.libChip = b.dataset.chip;
+  savePrefs();
+  paintLibrary();
+  libBack.querySelector(".sheet").scrollTop = 0;
+});
+for (const b of document.querySelectorAll("[data-sort]"))
+  b.addEventListener("click", () => { prefs.libSort = b.dataset.sort; savePrefs(); paintLibrary(); libBack.querySelector(".sheet").scrollTop = 0; });
+
+// ------------------------------------------------------------------ one firmware's details
+const fwDetailBack = $("fwDetailBack");
+let detailFw = null;
+function openDetail(f) {
+  detailFw = f;
+  disarmDetailRemove();
+  const pic = $("fwdShot");
+  pic.textContent = "";
+  pic.className = "shot";
+  shotInto(pic, f);
+  $("fwdName").textContent = f.name;
+  $("fwdBy").textContent = [f.author, f.version && `v${f.version}`].filter(Boolean).join(" · ");
+  const tags = $("fwdTags");
+  tags.textContent = "";
+  const k = KIND[f.kind] || KIND.other;
+  const kt = elt("i", "tag kind", tags, k.name);
+  kt.style.color = k.color;
+  if (f.gen) elt("i", "tag", tags, "Generative");
+  if (f.id === current.id) elt("i", "tag now", tags, "Playing");
+  if (f.id === "skiff") elt("i", "tag", tags, "Built in");
+  else if (onDevice.has(f.id)) elt("i", "tag have", tags, "On this device");
+  if (f.untested) elt("i", "tag warn", tags, "New on the Hub · untested here");
+  if (f.minMhz > Hub.DEFAULT_MHZ) elt("i", "tag", tags, `Needs ${f.minMhz} MHz`);
+  if (f.board === "smk37" || /smk-?37/i.test(f.id)) elt("i", "tag warn", tags, "For the SMK-37");
+  $("fwdAbout").textContent = f.about || "";
+  const added = f.added && !isNaN(Date.parse(f.added))
+    ? new Date(f.added + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+  $("fwdStats").textContent = [f.installs && `${fmtN(f.installs)} installs`, f.week && `${fmtN(f.week)} this week`,
+                                added && `added ${added}`].filter(Boolean).join("  ·  ");
+  const play = $("fwPlay");
+  play.textContent = f.id === current.id ? "Back to playing" : isHere(f) ? "Play" : "Download and play";
+  $("fwRemove").hidden = !(f.id !== "skiff" && onDevice.has(f.id));
+  const page = $("fwdPage");
+  page.hidden = !f.page;
+  if (f.page) page.href = f.page; else page.removeAttribute("href");
+  fwDetailBack.hidden = false;
+  play.focus({ preventScroll: true });
+}
+function closeDetail() { fwDetailBack.hidden = true; disarmDetailRemove(); }
+$("fwdClose").addEventListener("click", closeDetail);
+fwDetailBack.addEventListener("click", (e) => { if (e.target === fwDetailBack) closeDetail(); });
+$("fwPlay").addEventListener("click", () => { const f = detailFw; if (f) { closeDetail(); pick(f); } });
+const disarmDetailRemove = twoTaps($("fwRemove"), () => `Tap again: remove ${detailFw.name} and what it saved`, async () => {
+  const f = detailFw;
+  if (f.id === current.id) await startFirmware({ id: "skiff" });
+  await Hub.removePackage(f);
+  onDevice.delete(f.id);
+  closeDetail();
+  paintLibrary();
+  toast(`${f.name} removed from this device.`);
+});
 async function pick(f) {
   if (libBusy) return;
   if (f.id === current.id) { closeLibrary(); return; }
@@ -1131,10 +1266,13 @@ async function pick(f) {
 }
 libList.addEventListener("click", async (e) => {
   const c = e.target.closest(".fw");
-  if (!c) return;
+  if (!c || libBusy) return;
   const id = c.dataset.id;
   const f = id === "skiff" ? SKIFF_CARD : await firmwareById(id);
-  if (f) pick(f);
+  if (!f) return;
+  if (id === "skiff") { const h = libCatalog && libCatalog.byId.get("skiff"); if (h) Object.assign(f, { kind: h.kind, installs: h.installs, week: h.week, added: h.added, page: h.page }); }
+  for (const [k, v] of Object.entries({ kind: "other", installs: 0, week: 0, added: "" })) if (f[k] === undefined) f[k] = v;
+  openDetail(f);
 });
 let searchTimer = 0;
 libSearch.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(paintLibrary, 120); });

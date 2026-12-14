@@ -24,7 +24,7 @@ It runs the real Skiff 2.8 firmware, entirely on the device, with no network nee
 - **Edge to edge.** The orange body fills the whole screen, under the status bar and the home indicator. The knobs and buttons stay below the strip iPadOS blurs at the top.
 - **No accidental zoom.** iOS's magnifier, text selection and double-tap zoom are off while you play.
 - **Updates on the next open.** A new version downloads in the background. If you haven't switched the player on yet, the app reloads into it straight away.
-- **Firmware library.** The **Firmware** button at the top lists every firmware on the FM‑1 Firmware Hub, with pictures, authors and a search box. Tap one to download it and play it. You can also open a `.fwsc` file from the Files app, for example M‑VAVE's own firmware or a build of your own.
+- **Firmware library.** The **Firmware** button at the top lists every firmware on the FM‑1 Firmware Hub as screen tiles. Filter by the Hub's kinds (Synth, Groovebox, Drums, Generative, Chords, Tracker, Other) or what's on the iPad, sort by Popular, This week, Newest or A–Z, or search. Tap a tile for its details: what it is, its installs, and Play or Remove from this device. Kinds and counts come from the Hub when online, otherwise from a copy shipped with the app (`tools/make-meta.py` refreshes it). You can also open a `.fwsc` file from the Files app, for example M‑VAVE's own firmware or a build of your own.
   - The first time, it also downloads the FM‑1 emulator (by Joakim Eriksson) that runs them, the same engine as the Hub's own player.
   - Everything is kept on the iPad afterwards, so a firmware you have played before starts offline.
   - The app remembers the last firmware and opens with it.
