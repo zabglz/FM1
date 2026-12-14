@@ -16,6 +16,8 @@ It runs the real Skiff 2.8 firmware, entirely on the device, with no network nee
 - **Multi-touch.** Hold HOME with one finger and press a key with another, just as on the unit. Slide a finger along the keys to play each note in turn.
 - **Knobs.** Drag a knob up or down (or sideways) to turn it. Three speeds are in the ⋯ menu.
 - **Sharp HD screen.** Skiff's own high-resolution renderer redraws the screen's text, icons and rings at 4× from their outlines, so it's crisp instead of blocky. Other firmwares only give the emulator a 240 × 240 picture. For those, the picture is enlarged on the GPU with Hyllian's xBR filter, which smooths stair-stepped edges and curves while keeping text crisp. The ⋯ menu switches back to the original pixels.
+- **Orange body.** The panel is dressed like the orange FM‑1: printed in black, with dark knobs, buttons and keys set in black wells, and amber LEDs. The ⋯ menu switches to graphite.
+- **Sound in Silent mode.** The web version asks iOS to play like a music app, so Silent mode doesn't mute it. The ⋯ menu has a test beep to check the sound path.
 - **Adjustable keyboard.** Drag the handle above the keys up to make them bigger, up to half the screen; the panel shrinks to fit above. Drag down to make them smaller, or double-tap the handle to put it back. The size is remembered separately for landscape and portrait.
 - **Lights and icons.** The button and key lights work as on the unit, including breathing, dim and the green PLAY, and every button has an icon.
 - **No accidental zoom.** iOS's magnifier, text selection and double-tap zoom are off while you play, and the panel stays clear of the status bar.

@@ -480,6 +480,11 @@ function clearLights() {
 // the power-on sweep (hal/fm1_led_anim.h): a level per LED, mixed in linear light between dark and lit
 const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
 const ANIM = { btn: [lin("#3a3934"), lin("#3a3934"), lin("#fff4d6")], slit: [lin("#3a3a3c"), lin("#77777b"), lin("#ececee")] };
+// the buttons' lit colour follows the body's (--lit): the sweep and the emulator's half-lit LEDs fade to it
+function setAnimLit() {
+  const lit = getComputedStyle(document.documentElement).getPropertyValue("--lit").trim();
+  if (/^#[0-9a-f]{6}$/i.test(lit)) ANIM.btn[2] = lin(lit);
+}
 function animFill(kind, q) {
   const [dark, glow, lit] = ANIM[kind], s = Math.min(q & 127, 64) / 64, base = q & 128 ? glow : dark;
   return `rgb(${base.map((v, i) => Math.round(255 * (v + (lit[i] - v) * s) ** (1 / 2.2))).join(",")})`;
@@ -747,6 +752,7 @@ let starting = false;
 async function switchOn() {
   const go = $("go");
   if (node) {                                                    // loaded, waiting for a tap to let the sound out
+    soundAsPlayback();
     await ac.resume().catch(() => {});
     if (ac.state === "running") $("start").hidden = true;
     return;
@@ -758,6 +764,7 @@ async function switchOn() {
   say("");
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
+    soundAsPlayback();                                            // before the context: iOS picks its category then
     ac = ac || new AC({ sampleRate: 44100, latencyHint: "interactive" });
     ac.resume().catch(() => {});                                  // inside the tap: iOS wants it here
     // the firmware played last, when it is on the device; Skiff otherwise (and when that fails)
@@ -789,6 +796,53 @@ async function switchOn() {
     starting = false;
   }
 }
+// iOS plays a web page's audio as "ambient" sound: Silent mode (Control Center) or the ring switch mutes it, with
+// everything else looking as it should. Ask for "playback" instead, as a music app does: the Audio Session API where
+// Safari has it, and a quiet looping <audio> element, started in the same tap, which takes the page into the media
+// category on older iOS. (The iOS app sets its own audio session: neither is needed there.)
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let quietEl = null;
+function quietWav() {
+  const n = 4000, b = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) b.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true);
+  b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 16000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true);
+  str(36, "data"); b.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, i & 1 ? 1 : -1, true);   // a dither far below hearing
+  return URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }));
+}
+function soundAsPlayback() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* not settable */ }
+  if (NATIVE || !IOS) return;
+  if (!quietEl) {
+    quietEl = document.createElement("audio");
+    quietEl.setAttribute("x-webkit-airplay", "deny");
+    quietEl.setAttribute("playsinline", "");
+    quietEl.loop = true;
+    quietEl.volume = 0.01;
+    quietEl.src = quietWav();
+  }
+  if (quietEl.paused) quietEl.play().catch(() => {});
+}
+// a short tone straight to the speakers (the menu's sound check): heard, the path is fine; not heard, it is the iPad
+function testTone() {
+  if (!ac) { toast("Switch on first."); return; }
+  soundAsPlayback();
+  ac.resume().catch(() => {});
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + 0.02;
+  o.frequency.value = 660;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.25, t + 0.02);
+  g.gain.setValueAtTime(0.25, t + 0.35);
+  g.gain.linearRampToValueAtTime(0, t + 0.45);
+  o.connect(g).connect(ac.destination);
+  o.start(t);
+  o.stop(t + 0.5);
+  toast(ac.state === "running"
+    ? "Playing a beep. Heard nothing? Turn the volume up, check Silent mode, Bluetooth headphones and Focus."
+    : `The audio is ${ac.state}: tap the panel once, then try again.`);
+}
+
 const loadEl = $("load");
 function showLoad(pct) {
   loadEl.textContent = `${engine === "emu" ? "CPU" : "DSP"} ${Math.max(pct, 1)}%`;
@@ -811,11 +865,15 @@ function onEmuFrame(m) {
 $("go").addEventListener("click", switchOn);
 document.addEventListener("visibilitychange", () => {
   send({ type: "visible", on: !document.hidden });
-  if (document.hidden) releaseAll();
-  else if (ac && ac.state !== "running") ac.resume().catch(() => {});
+  if (document.hidden) { releaseAll(); if (quietEl) quietEl.pause(); }
+  else { if (ac && quietEl) quietEl.play().catch(() => {}); if (ac && ac.state !== "running") ac.resume().catch(() => {}); }
 });
 // iOS can suspend the audio (a call, another app): a tap anywhere brings it back
-for (const part of [stage, dock]) part.addEventListener("pointerdown", () => { if (ac && ac.state !== "running") ac.resume().catch(() => {}); }, true);
+for (const part of [stage, dock]) part.addEventListener("pointerdown", () => {
+  if (!ac) return;
+  if (quietEl && quietEl.paused) quietEl.play().catch(() => {});
+  if (ac.state !== "running") ac.resume().catch(() => {});
+}, true);
 
 // ------------------------------------------------------------------ the menu
 const sheetBack = $("sheetBack");
@@ -838,6 +896,17 @@ function paintScreenMode() {
 for (const b of document.querySelectorAll("[data-screen]"))
   b.addEventListener("click", () => { prefs.screen = b.dataset.screen; savePrefs(); paintScreenMode(); fitScreen(); });
 paintScreenMode();
+$("toneBtn").addEventListener("click", testTone);
+// the body: orange, as the unit comes, or graphite
+function paintSkin() {
+  const skin = prefs.skin === "graphite" ? "graphite" : "orange";
+  document.documentElement.classList.toggle("skin-orange", skin === "orange");
+  for (const b of document.querySelectorAll("[data-skin]")) b.setAttribute("aria-checked", b.dataset.skin === skin);
+  setAnimLit();
+}
+for (const b of document.querySelectorAll("[data-skin]"))
+  b.addEventListener("click", () => { prefs.skin = b.dataset.skin; savePrefs(); paintSkin(); });
+paintSkin();
 screenReady = true;
 fitScreen();
 const notesBox = $("noteNames");
@@ -975,6 +1044,7 @@ async function pick(f) {
   libBack.classList.add("busy");
   try {
     if (!ac) throw new Error("switch on first");
+    soundAsPlayback();
     await ac.resume().catch(() => {});                // a tap: iOS lets the sound out here
     await startFirmware(f, libSay);
     onDevice.add(f.id);
