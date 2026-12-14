@@ -70,7 +70,8 @@ function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(prefs));
 // blurs whatever lies under its status bar)
 // The panel (the stage) is drawn at a fixed design size and scaled into the space above the keyboard; the keyboard
 // (the dock) spans the width, as tall as the player drags it: a share of the height, at most half
-const DESIGN = { landscape: [1133, 554], portrait: [744, 943] };
+// (the smallest layouts: the rows give up height first, the screen with them, before everything is drawn smaller)
+const DESIGN = { landscape: [1133, 452], portrait: [744, 777] };
 const KEYS = { landscape: { def: 0.25, min: 0.17 }, portrait: { def: 0.18, min: 0.12 }, max: 0.5 };
 const dock = $("dock");
 const keysShare = (mode) => clamp(+(prefs.keys && prefs.keys[mode]) || KEYS[mode].def, KEYS[mode].min, KEYS.max);
@@ -84,20 +85,25 @@ function fit(live = false) {
   const cs = getComputedStyle(probe);
   const [t, r, b, l] = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"].map((k) => parseFloat(cs[k]) || 0);
   const w = window.innerWidth - l - r, h = window.innerHeight - t - b;
-  const mode = h > w * 1.08 ? "portrait" : "landscape";
-  if (!stage.classList.contains(mode)) { stage.classList.remove("landscape", "portrait"); stage.classList.add(mode); }
+  const mode = h > w * 1.08 ? "portrait" : "landscape";     // the window's: the keyboard's size is kept for each
   fitMode = mode;
   fitH = h;
   const keysH = Math.round(h * keysShare(mode)), gap = 6, above = h - keysH - gap;
   // iPadOS draws its status bar and the window controls over the top strip (blurring what is under it), and a web
   // app is not always told: the body runs up to the edge, its controls start below the strip
   const lift = IOS ? Math.max(0, TOP_CLEAR - t) : 0;
-  const [dw, dh] = DESIGN[mode], s = Math.min(w / dw, (above - lift) / dh);
+  // the panel's own layout follows the space left above the keys: side by side once it is wider than tall
+  const layout = above - lift > w * 0.85 ? "portrait" : "landscape";
+  if (!stage.classList.contains(layout)) { stage.classList.remove("landscape", "portrait"); stage.classList.add(layout); }
+  // the panel fills all the space above the keys: scaled so its smallest layout fits, then as wide and tall as the
+  // space is at that scale; the screen takes what height it can, the side columns (or the rows, upright) the rest
+  const [dw, dh] = DESIGN[layout], s = Math.min(w / dw, (above - lift) / dh);
+  const W = w / s, H = above / s, inner = H - lift / s - 36;
+  const S = layout === "landscape" ? Math.min(inner, W - 40 - 36 - 196 - 385)
+                                 : Math.min(inner - (104 + 112 + 129 + 56 + 40), W - 100, 760);
   stage.style.setProperty("--lift", `${lift / s}px`);
-  stage.style.setProperty("--extra", `${Math.max(0, (above - lift) / s - dh)}px`);   // height to spare: the panel takes it
-  stage.style.left = `${l + w / 2}px`;
-  stage.style.top = `${t}px`;                        // at the top: any height to spare goes above the keys
-  stage.style.transform = `translate(-50%, 0) scale(${s})`;
+  stage.style.setProperty("--sw", `${Math.floor(Math.max(S, 300))}px`);
+  Object.assign(stage.style, { left: `${l}px`, top: `${t}px`, width: `${W}px`, height: `${H}px`, transform: `scale(${s})` });
   Object.assign(dock.style, { left: `${l}px`, top: `${t + h - keysH}px`, width: `${w}px`, height: `${keysH}px` });
   if (screenReady && !live) fitScreen();
 }

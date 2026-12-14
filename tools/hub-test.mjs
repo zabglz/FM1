@@ -245,7 +245,8 @@ const dragGrip = async (dy) => {
 };
 await dragGrip(-150);
 const g1 = await geo();
-check(g1.dock > g0.dock + 120 && g1.stageW < g0.stageW && g1.stageBottom <= g1.top, `dragging up makes the keys bigger, the panel smaller above them (${JSON.stringify([g0, g1])})`);
+check(g1.dock > g0.dock + 120 && Math.abs(g1.stageW - g0.stageW) <= 1 && g1.stageBottom <= g1.top && g1.top - g1.stageBottom < 12,
+      `dragging up makes the keys bigger; the panel still fills the width and the space above them (${JSON.stringify([g0, g1])})`);
 await page.screenshot({ path: `${OUT}/big-keys.png` });
 await dragGrip(-600);
 const g2 = await geo();

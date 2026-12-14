@@ -24,23 +24,23 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 
 /* ------------------------------------------------------------------ the stage */
 #stage {
-  position: absolute; left: 50%; top: 0; transform-origin: 50% 0; touch-action: none; display: grid;
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; touch-action: none; display: grid;
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255,255,255,.045), transparent 60%),
     linear-gradient(180deg, var(--body-hi), var(--body-lo));
   border-radius: 26px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.03);
 }
 #stage.landscape {
-  width: 1133px; height: calc(554px + var(--lift, 0px) + var(--extra, 0px)); padding: calc(18px + var(--lift, 0px)) 20px 18px; gap: 14px 18px;
-  grid-template-columns: 196px 476px 1fr;
-  grid-template-rows: 46px 1fr 214px;
+  padding: calc(18px + var(--lift, 0px)) 20px 18px; gap: 14px 18px;
+  grid-template-columns: minmax(196px, 1fr) var(--sw, 476px) minmax(385px, 2fr);
+  grid-template-rows: 46px minmax(192px, 1fr) minmax(150px, 214px);
   grid-template-areas: "ka screen util" "ka screen kb" "oct screen grid";
   --k: 78px;
 }
 #stage.portrait {
-  width: 744px; height: calc(943px + var(--lift, 0px) + var(--extra, 0px)); padding: calc(18px + var(--lift, 0px)) 18px 18px; gap: 10px;
+  padding: calc(18px + var(--lift, 0px)) 18px 18px; gap: 10px;
   grid-template-columns: 1fr;
-  grid-template-rows: 104px 466px 112px 1fr 56px;
+  grid-template-rows: 104px var(--sw, 466px) 112px minmax(129px, 180px) 56px; align-content: space-evenly;
   grid-template-areas: "ka" "screen" "kb" "grid" "oct";
   --k: 62px;
 }
@@ -79,8 +79,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 /* ------------------------------------------------------------------ the screen */
 .bezel { aspect-ratio: 1; background: #050506; border-radius: 24px; padding: 12px; display: grid;
          box-shadow: inset 0 0 0 1px #2e2e33, inset 0 2px 10px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.05); }
-.landscape .bezel { width: 476px; }
-.portrait .bezel { width: 466px; }
+.bezel { width: var(--sw, 476px); }
 .bezel > canvas { grid-area: 1 / 1; }
 #screen, #screenGL { width: 100%; height: 100%; background: #000; border-radius: 6px; image-rendering: auto; }
 #screenGL[hidden] { display: none; }
@@ -342,3 +341,9 @@ kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid #55555c; 
 .skin-orange .grip:hover i, .skin-orange .grip:focus-visible i, .skin-orange .grip.drag i { background: var(--ink); }
 .skin-orange .chip { background: rgba(20,10,4,.82); color: #e9d6c8; }
 .skin-orange .menu-btn { box-shadow: inset 0 0 0 1px var(--edge), 0 2px 0 rgba(90,25,0,.6); }
+
+/* a wide panel (a tall keyboard): the rows of knobs and buttons stay together in the middle, upright */
+.portrait .knobs-a, .portrait .knobs-b, .portrait .grid { width: min(100%, 860px); justify-self: center; }
+.landscape .grid { width: min(100%, 720px); justify-self: end; }
+.landscape .knobs-b { width: min(100%, 720px); justify-self: end; }
+.landscape .knobs-a { width: min(100%, 300px); justify-self: center; }
