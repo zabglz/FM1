@@ -3,8 +3,7 @@
 name: Web app (GitHub Pages)
 on:
   push:
-    branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    branches: [main, claude/optimistic-knuth-k2gq6y]
   workflow_dispatch:
 permissions:
   contents: read

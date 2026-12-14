@@ -44,7 +44,7 @@ Swift Playgrounds runs the app inside Playgrounds. To get a separate Home Screen
 
 ### C. The web version: quickest, Home Screen icon, offline
 
-This repository publishes `web/` to GitHub Pages. To set that up once: **Settings → Pages → Source: GitHub Actions**. After that, every push to `main` that changes `web/` deploys it.
+This repository publishes `web/` to GitHub Pages. To set that up once: **Settings → Pages → Source: GitHub Actions**. After that, every push to the default branch (or `main`) deploys it, to https://zabglz.github.io/FM1/.
 
 Open the Pages address on the iPad in Safari, then **Share → Add to Home Screen**. It then opens full screen from its own icon, and keeps working offline after the first visit. Safari has no Web MIDI, so MIDI input only works in the app (options A and B).
 
