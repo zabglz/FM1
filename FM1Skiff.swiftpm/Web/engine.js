@@ -49,6 +49,7 @@ if (typeof registerProcessor === "function") {
     }
 
     async onMessage(m) {
+      if (m.type === "stop") { this.stopped = true; this.ex = null; return; }   // another firmware took over
       if (m.type === "load") {
         try {
           const { instance } = await WebAssembly.instantiate(m.wasm, IMPORTS);
@@ -145,7 +146,7 @@ if (typeof registerProcessor === "function") {
 
     process(inputs, outputs) {
       const ex = this.ex;
-      if (!ex) return true;
+      if (!ex) return !this.stopped;
       if (this.queue.length) this.input();
       const out = outputs[0], n = out[0].length;
       const t0 = clock();

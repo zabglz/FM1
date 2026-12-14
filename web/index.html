@@ -24,10 +24,14 @@
   <section class="area knobs-a" aria-label="Navigation knobs"></section>
   <section class="area oct" aria-label="Octave"><div class="oct-btns" id="octBtns"></div></section>
   <header class="area util">
-    <div class="brand" aria-hidden="true"><span class="bars"><i></i><i></i><i></i></span><b>SKIFF</b><small>2.8 · FM-1</small></div>
+    <div class="brand" aria-hidden="true"><span class="bars"><i></i><i></i><i></i></span><b id="fwName">SKIFF</b><small id="fwInfo">2.8 · FM-1</small></div>
     <span class="spacer"></span>
     <span class="chip midi" id="midiChip" hidden title="MIDI in"><i></i>MIDI</span>
     <span class="chip load" id="load" title="Share of real time the firmware uses" hidden></span>
+    <button type="button" class="menu-btn lib-btn" id="libBtn" aria-label="Firmware library">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4h10v16H7zM10 2v2M14 2v2M10 20v2M14 20v2M4 8h3M4 12h3M4 16h3M17 8h3M17 12h3M17 16h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Firmware</span>
+    </button>
     <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
     </button>
@@ -54,6 +58,26 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <header><h2 id="sheetTitle">FM1 Skiff</h2><button type="button" class="close" id="sheetClose" aria-label="Close">Done</button></header>
 
+    <div class="row"><button type="button" id="libFromMenu">Firmware library…</button></div>
+
+    <div data-for="emu" hidden>
+    <h3>This firmware</h3>
+    <p class="hint">Running on the FM-1 emulator. Whatever the firmware saves to its flash is kept on this device, separately for each firmware.</p>
+    <div class="row seg" role="radiogroup" aria-label="Clock">
+      <span>Clock</span>
+      <button type="button" data-mhz="80" role="radio">80</button>
+      <button type="button" data-mhz="100" role="radio">100</button>
+      <button type="button" data-mhz="120" role="radio">120</button>
+      <button type="button" data-mhz="160" role="radio">160 MHz</button>
+    </div>
+    <p class="hint">A faster clock helps a firmware that stutters, and costs more of the iPad. The unit runs at 100.</p>
+    <div class="row">
+      <button type="button" class="danger" id="emuEraseBtn">Erase its saves…</button>
+      <button type="button" class="danger" id="emuRemoveBtn">Remove from this device…</button>
+    </div>
+    </div>
+
+    <div data-for="skiff">
     <h3>Your music</h3>
     <p class="hint">Patterns, songs, sounds and settings saved with the FM-1's SAVE are kept on this device automatically.</p>
     <div class="row">
@@ -62,6 +86,7 @@
       <input type="file" id="importFile" accept=".json,application/json" hidden>
     </div>
     <div class="row"><button type="button" class="danger" id="eraseBtn">Erase everything…</button></div>
+    </div>
 
     <h3>Playing</h3>
     <div class="row seg" role="radiogroup" aria-label="Knob speed">
@@ -86,8 +111,29 @@
       Free software under the GNU GPL v3 — source: <a href="https://github.com/illuminus5/skiff" target="_blank" rel="noopener">github.com/illuminus5/skiff</a>.
       DotGothic16 font under the SIL OFL 1.1.<br>
       Not here: USB (editor, MIDI out, USB audio) and the TRS MIDI jack.<br>
+      The other firmwares run on <b>fm1-emu</b> by Joakim Eriksson (MIT; <a href="https://github.com/joakimeriksson/fm1-emu" target="_blank" rel="noopener">github.com/joakimeriksson/fm1-emu</a>),
+      downloaded from its site the first time and kept on this device; the list of firmwares is its catalog, and each firmware is its author's,
+      under its own terms, downloaded from <a href="https://thefirmwarehub.com" target="_blank" rel="noopener">The FM-1 Firmware Hub</a> or its author's site.<br>
       M-VAVE and FM-1 are trademarks of their owners; this app is not affiliated with or endorsed by them.
     </p>
+  </div>
+</div>
+
+<div class="sheet-back" id="libBack" hidden>
+  <div class="sheet lib" role="dialog" aria-modal="true" aria-labelledby="libTitle">
+    <div class="lib-top">
+    <header><h2 id="libTitle">Firmware</h2><button type="button" class="close" id="libClose">Done</button></header>
+    <div class="lib-tools">
+      <input type="search" id="libSearch" placeholder="Search firmwares, authors…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+      <button type="button" id="libOpenFile">Open .fwsc…</button>
+      <input type="file" id="libFile" accept=".fwsc,application/octet-stream" hidden>
+    </div>
+    <p class="lib-status" id="libStatus" hidden></p>
+    </div>
+    <div id="libList" class="lib-list"></div>
+    <p class="hint">Firmwares from <a href="https://thefirmwarehub.com" target="_blank" rel="noopener">The FM-1 Firmware Hub</a>, run by the FM-1 emulator as the Hub's own player does.
+      The first one downloads the emulator, and each firmware is downloaded once, then kept on this device to play offline.
+      Skiff is built in, with its sharp screen. Your saves stay with each firmware.</p>
   </div>
 </div>
 

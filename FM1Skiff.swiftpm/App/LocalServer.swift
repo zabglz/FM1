@@ -3,6 +3,8 @@
 // context, which AudioWorklet needs, and nothing leaves the device. GET and HEAD only, one request a connection.
 //   /...                 a file under Web/
 //   /__native/flash      the saved flash (Documents/Skiff flash.json), or {} when there is none
+//   /__native/fetch?url= a file from the FM-1 Firmware Hub, the FM-1 emulator's site or a firmware author's site,
+//                        fetched by the app (https, those sites only), so no site's CORS settings stand in the way
 
 import Foundation
 import Network
@@ -98,6 +100,11 @@ final class LocalServer {
         let rawPath = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
         let path = rawPath.removingPercentEncoding ?? rawPath
 
+        if path == "/__native/fetch" {
+            let query = target.split(separator: "?", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+            let url = URLComponents(string: "/?" + query)?.queryItems?.first(where: { $0.name == "url" })?.value
+            return proxy(connection, url: url.flatMap(URL.init(string:)), head: method == "HEAD")
+        }
         if path == "/__native/flash" {
             let body = (try? Data(contentsOf: flashURL)) ?? Data("{}".utf8)
             return send(connection, status: "200 OK", type: "application/json", body: body, head: method == "HEAD")
@@ -111,6 +118,47 @@ final class LocalServer {
             return send(connection, status: "404 Not Found", type: "text/plain", body: Data("Not found".utf8))
         }
         send(connection, status: "200 OK", type: Self.mimeType(for: file.pathExtension), body: body, head: method == "HEAD")
+    }
+
+    // MARK: the app's own fetcher
+
+    /// The sites firmwares and the emulator come from: the Hub, its mirror and authors' pages on GitHub.
+    static func allowed(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        let exact: Set<String> = ["thefirmwarehub.com", "www.thefirmwarehub.com", "github.com",
+                                  "raw.githubusercontent.com", "objects.githubusercontent.com",
+                                  "release-assets.githubusercontent.com"]
+        return exact.contains(host) || host.hasSuffix(".github.io")
+    }
+    static let maxDownload = 64 << 20
+    private lazy var session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 30
+        c.timeoutIntervalForResource = 180
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: c)
+    }()
+
+    private func proxy(_ connection: NWConnection, url: URL?, head: Bool) {
+        guard let url, Self.allowed(url) else {
+            return send(connection, status: "403 Forbidden", type: "text/plain", body: Data("Not a firmware site".utf8))
+        }
+        session.dataTask(with: url) { [weak self] data, response, error in
+            guard let self else { connection.cancel(); return }
+            self.queue.async {
+                guard error == nil, let data, let http = response as? HTTPURLResponse else {
+                    return self.send(connection, status: "502 Bad Gateway", type: "text/plain",
+                                     body: Data((error?.localizedDescription ?? "no response").utf8))
+                }
+                guard data.count <= Self.maxDownload else {
+                    return self.send(connection, status: "413 Payload Too Large", type: "text/plain", body: Data())
+                }
+                let code = http.statusCode
+                let reason = HTTPURLResponse.localizedString(forStatusCode: code).capitalized
+                let type = http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+                self.send(connection, status: "\(code) \(reason)", type: type, body: data, head: head)
+            }
+        }.resume()
     }
 
     private func send(_ connection: NWConnection, status: String, type: String, body: Data, head: Bool = false) {

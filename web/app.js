@@ -4,6 +4,8 @@
 // web/emu/index.html. Runs the same in the iOS app (FM1Skiff.swiftpm, which serves these files from the app bundle)
 // and in Safari as an installable web app.
 
+import * as Hub from "./hub.js";
+
 // ------------------------------------------------------------------ the FM-1's controls (Skiff's panel.c)
 const B = { FX: 0, SEL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, "OCT-": 12, "OCT+": 13 };
 const PLAY_GREEN = 14;
@@ -25,7 +27,37 @@ const stage = $("stage");
 let node = null, ac = null, btnMask = 0, keyMask = 0, masterValue = 700, lastLeds = [0, 0, 0, 0, 0];
 const prefs = Object.assign({ speed: "normal", notes: false, master: 700, screen: "sharp" }, readJSON(localStorage.getItem(PREFS)));
 masterValue = clamp(prefs.master | 0, 0, 1023);
-const send = (m) => { if (node) node.port.postMessage(m); };
+// Two engines behind one panel: "skiff" (Skiff's own build, engine.js) takes the panel's state as Skiff's web build
+// does; "emu" (the FM-1 emulator, for every other firmware: hub.js) takes the matrix's keys one by one, its encoders
+// by number, MASTER as the pot, MIDI as bytes (fm1-emu web/worklet.js). send() speaks Skiff's and translates.
+let engine = "skiff";
+const EMU_ENC = { 0: 0, 1: 1, 2: 6, 3: 2, 4: 3, 5: 4, 6: 5 };   // our roles (Skiff's) -> the emulator's matrix encoders
+const emuBtn = (bit) => (bit < 12 ? bit + 2 : bit - 12);       // FX..REC are 2..13, OCT- OCT+ 0 1
+let emuBtns = 0, emuKeys = 0;
+const downAt = new Map();
+function emuKey(id, down) {
+  // a tap shorter than the firmware's debounce would be lost: hold it for 40 ms at least
+  if (down) { downAt.set(id, performance.now()); node.port.postMessage({ type: "key", id, down: true }); return; }
+  const held = performance.now() - (downAt.get(id) || 0), n = node;
+  const up = () => { if (n === node) n.port.postMessage({ type: "key", id, down: false }); };
+  if (held < 40) setTimeout(up, 40 - held); else up();
+}
+const send = (m) => {
+  if (!node) return;
+  if (engine === "skiff") { node.port.postMessage(m); return; }
+  if (m.type === "buttons") {
+    for (let b = 0, d = m.mask ^ emuBtns; b < 14; b++) if (d & (1 << b)) emuKey(emuBtn(b), !!(m.mask & (1 << b)));
+    emuBtns = m.mask;
+  } else if (m.type === "keys") {
+    for (let k = 0, d = m.mask ^ emuKeys; k < 27; k++) if (d & (1 << k)) emuKey(14 + k, !!(m.mask & (1 << k)));
+    emuKeys = m.mask;
+  } else if (m.type === "enc") node.port.postMessage({ type: "enc", enc: EMU_ENC[m.role], clicks: m.n });
+  else if (m.type === "master") node.port.postMessage({ type: "pot", value: m.value });
+  else if (m.type === "midi") {
+    const t = m.data[0] & 0xF0;
+    node.port.postMessage({ type: "midi", bytes: t === 0xC0 || t === 0xD0 ? m.data.slice(0, 2) : m.data });
+  }
+};
 
 function readJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -72,6 +104,8 @@ const el = (tag, cls, parent, html) => {
   if (parent) parent.appendChild(e);
   return e;
 };
+// the same with text (anything from the catalog or the network: never as markup)
+const elt = (tag, cls, parent, text) => { const e = el(tag, cls, parent); if (text !== undefined) e.textContent = text; return e; };
 
 // line icons, 24 x 24, drawn in the label's colour
 const ICON = {
@@ -314,7 +348,7 @@ const canvas = $("screen"), ctx = canvas.getContext("2d", { alpha: false });
 const img = new ImageData(240, 240), px = new Uint32Array(img.data.buffer);
 let hiScale = 0;                                    // what the canvas holds: 0 the 240 x 240 picture, else its multiple
 function wantedScale() {
-  if (prefs.screen !== "sharp") return 0;
+  if (engine === "emu" || prefs.screen !== "sharp") return 0;   // the emulator draws the 240 x 240 only
   const dev = canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
   return clamp(Math.round(dev / 240), 2, 6);
 }
@@ -342,6 +376,32 @@ function drawScreen(fb) {
     px[i] = 0xFF000000 | (R5[p & 31] << 16) | (G6[(p >> 5) & 63] << 8) | R5[(p >> 11) & 31];   // ABGR, little-endian
   }
   ctx.putImageData(img, 0, 0);
+}
+function drawLcd565(lcd) {                           // the emulator's LCD: RGB565 as it is
+  if (hiScale) return;
+  for (let i = 0; i < 57600; i++) {
+    const p = lcd[i];
+    px[i] = 0xFF000000 | (R5[p & 31] << 16) | (G6[(p >> 5) & 63] << 8) | R5[(p >> 11) & 31];
+  }
+  ctx.putImageData(img, 0, 0);
+}
+// the emulator's LEDs: a level 0..1 each, by matrix id (the buttons' ids, then the keys' from 14): lit above half,
+// in between shaded as the power-on sweep is
+const ledWas = new Int8Array(41).fill(-1);
+function drawLevels(leds) {
+  const one = (id, d, kind, shade) => {
+    const q = Math.round(Math.min(1, Math.max(0, leds[id])) * 64);
+    if (q === ledWas[id]) return;
+    ledWas[id] = q;
+    d.classList.toggle("lit", q >= 32);
+    shade.style.backgroundColor = q > 1 && q < 32 ? animFill(kind, q * 2) : "";
+  };
+  for (const b of buttons) one(emuBtn(b.bit), b.el, "btn", b.el);
+  keys.forEach((d, i) => one(14 + i, d, "slit", d.querySelector(".slit")));
+}
+function clearLights() {
+  ledWas.fill(-1);
+  drawLights([0, 0, 0, 0]);
 }
 // the power-on sweep (hal/fm1_led_anim.h): a level per LED, mixed in linear light between dark and lit
 const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -436,13 +496,19 @@ async function webMidiOn() {
   } catch { /* no permission: the panel only */ }
 }
 
-// ------------------------------------------------------------------ the engine
-// AudioWorklet where there is one; otherwise the same processor on the main thread behind a ScriptProcessor
-async function workletNode() {
-  await ac.audioWorklet.addModule("engine.js");
-  const n = new AudioWorkletNode(ac, "skiff", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
-  n.connect(ac.destination);
-  return n;
+// ------------------------------------------------------------------ the engines
+// Skiff: AudioWorklet where there is one; otherwise the same processor on the main thread behind a ScriptProcessor
+async function skiffNode() {
+  try {
+    if (!ac.audioWorklet) throw new Error("no AudioWorklet");
+    if (!skiffNode.added) { await ac.audioWorklet.addModule("engine.js"); skiffNode.added = true; }
+    const n = new AudioWorkletNode(ac, "skiff", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    n.connect(ac.destination);
+    return n;
+  } catch (err) {
+    console.warn("AudioWorklet unavailable, running inline:", err);
+    return inlineNode();
+  }
 }
 async function inlineNode() {
   const ch = new MessageChannel();
@@ -458,7 +524,146 @@ async function inlineNode() {
     for (let o = 0; o < oL.length; o += 128) { proc.process([], outs); oL.set(L, o); oR.set(R, o); }
   };
   sp.connect(ac.destination);
-  return { port: ch.port2, inline: true };
+  return { port: ch.port2, inline: true, disconnect: () => { sp.onaudioprocess = null; sp.disconnect(); } };
+}
+async function bootSkiff() {
+  const [wasm, sectors] = await Promise.all([
+    fetch("skiff-hd.wasm").then((r) => { if (!r.ok) throw new Error(`skiff-hd.wasm: ${r.status}`); return r.arrayBuffer(); }),
+    loadFlash()]);
+  const n = await skiffNode();
+  await new Promise((res, rej) => {
+    n.port.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "ready") res();
+      else if (m.type === "error") rej(new Error(m.message));
+      else if (m.type === "frame" && node === n) onFrame(m);
+    };
+    n.port.postMessage({ type: "load", wasm, sectors, master: masterValue, hi: wantedScale() }, [wasm]);
+  });
+  return n;
+}
+
+// The FM-1 emulator, for the Hub's firmwares: its worklet (from its site, kept on the device) as a module from a blob,
+// once; one node for every firmware, each boot replacing the machine inside it (the old one kept, paused, until the
+// new one is up: the worklet's own rule)
+let emuNode = null, emuSeq = 0, emuBase = null, emuFw = null, erasing = false, lastWrite = Promise.resolve();
+const emuWaiters = new Map();
+async function ensureEmuNode(progress) {
+  if (emuNode) return emuNode;
+  const { wasm, worklet } = await Hub.loadEngine(progress);
+  if (!ac.audioWorklet) throw new Error("this browser has no AudioWorklet, which the FM-1 emulator needs");
+  const url = URL.createObjectURL(new Blob([worklet], { type: "text/javascript" }));
+  try { await ac.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+  const n = new AudioWorkletNode(ac, "fm1", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+  n.wasm = wasm;
+  n.port.onmessage = (e) => onEmuMessage(n, e.data);
+  emuNode = n;
+  return n;
+}
+function onEmuMessage(n, m) {
+  if (m.type === "booted" || (m.type === "error" && emuWaiters.has("booted:" + m.seq))) {
+    const w = emuWaiters.get("booted:" + m.seq);
+    if (!w) return;
+    emuWaiters.delete("booted:" + m.seq);
+    if (m.type === "error") { w.rej(new Error(m.message.replace(/^boot: (Error: )?/, ""))); return; }
+    emuSeq = m.seq;                                 // from here on, this machine's frames and saves
+    emuBase = m.base;
+    emuFw = w.f;
+    w.res(m);
+    return;
+  }
+  if (m.seq !== emuSeq) return;                     // the machine before
+  if (m.type === "error") { if (node === n) toast(`${emuFw ? emuFw.name : "The firmware"} stopped: ${m.message}`); return; }
+  if (m.type === "snapshot") {
+    if (m.flash && emuBase && emuFw && !erasing) lastWrite = Hub.writeSave(emuFw.id, Hub.packChanged(emuBase, m.flash));
+    const w = m.request && emuWaiters.get("snapshot:" + m.request);
+    if (w) { emuWaiters.delete("snapshot:" + m.request); w.res(m); }
+    return;
+  }
+  if (m.type === "frame" && node === n) onEmuFrame(m);
+}
+// the running firmware's flash, saved before the machine goes (pause: it stays quiet after): waited for at most 3 s
+async function saveEmu(pause) {
+  if (!emuNode || !emuFw) return;
+  const request = "r" + Math.random().toString(36).slice(2);
+  await Promise.race([
+    new Promise((res) => { emuWaiters.set("snapshot:" + request, { res }); emuNode.port.postMessage({ type: "snapshot", seq: emuSeq, request, pause }); }),
+    new Promise((r) => setTimeout(r, 3000))]);
+  emuWaiters.delete("snapshot:" + request);
+  await lastWrite;
+}
+const clockFor = (f) => Math.max(prefs.mhz || Hub.DEFAULT_MHZ, f.minMhz || 0);
+async function bootEmu(f, pkg) {
+  const n = emuNode, save = await Hub.readSave(f.id), seq = ++bootSeq;
+  const booted = new Promise((res, rej) => {
+    emuWaiters.set("booted:" + seq, { res, rej, f });
+    setTimeout(() => { if (emuWaiters.delete("booted:" + seq)) rej(new Error("it didn't start within 30 seconds")); }, 30000);
+  });
+  n.port.postMessage({ type: "boot", seq, wasm: n.wasm.slice().buffer, package: pkg.slice().buffer,
+                       sectors: save ? save.slice().buffer : new ArrayBuffer(0), mhz: clockFor(f), jit: true });
+  const m = await booted;
+  if (m.board === 1) toast("This package is for the SMK-37 keyboard: not every control of it is on this panel.");
+}
+let bootSeq = 0;
+
+// switching: the next firmware is fetched first, then the running one saves and goes quiet, then the next starts.
+// Anything failing before the switch leaves the running one playing.
+let current = { id: "skiff" }, switching = false;
+async function startFirmware(f, progress = () => {}, { nosave = false } = {}) {
+  if (!ac) throw new Error("switch on first");
+  if (switching) throw new Error("a firmware is still starting");
+  switching = true;
+  try {
+    releaseAll();
+    const was = node, wasEngine = engine;
+    let next;
+    if (f.id === "skiff") {
+      if (wasEngine === "emu" && !nosave) { progress("Saving…"); await saveEmu(true); }
+      next = await bootSkiff();
+    } else {
+      await ensureEmuNode(progress);
+      const pkg = await Hub.loadPackage(f, progress);
+      if (wasEngine === "emu" && !nosave) { progress("Saving…"); await saveEmu(true); }
+      progress(`Starting ${f.name}…`);
+      await bootEmu(f, pkg);
+      next = emuNode;
+    }
+    if (was && was !== next) {
+      try { was.disconnect(); } catch { /* not connected */ }
+      if (wasEngine === "skiff") { was.port.postMessage({ type: "stop" }); was.port.onmessage = null; }
+    }
+    if (next === emuNode && was !== emuNode) next.connect(ac.destination);
+    node = next;
+    engine = f.id === "skiff" ? "skiff" : "emu";
+    emuBtns = emuKeys = 0;
+    current = f;
+    prefs.firmware = f.id;
+    savePrefs();
+    showFirmware(f);
+    clearLights();
+    fitScreen();
+    if (engine === "emu") send({ type: "master", value: masterValue });
+    else send({ type: "visible", on: !document.hidden });
+  } finally {
+    switching = false;
+  }
+}
+function showFirmware(f) {
+  const skiff = f.id === "skiff";
+  $("fwName").textContent = skiff ? "SKIFF" : f.name.toUpperCase();
+  $("fwName").classList.toggle("long", $("fwName").textContent.length > 6);
+  $("fwName").title = skiff ? "Skiff 2.8" : f.name;
+  $("fwInfo").textContent = skiff ? "2.8 · FM-1" : [f.version, `${clockFor(f)} MHz`].filter(Boolean).join(" · ");
+  $("sheetTitle").textContent = skiff ? "Skiff 2.8" : `${f.name}${f.version ? " " + f.version : ""}`;
+  document.documentElement.dataset.engine = skiff ? "skiff" : "emu";
+  for (const d of document.querySelectorAll("[data-for]")) d.hidden = d.dataset.for !== (skiff ? "skiff" : "emu");
+  paintClock();
+  if (libOpen()) paintLibrary();
+}
+async function firmwareById(id) {
+  const locals = Hub.readLocals();
+  if (locals[id]) return locals[id];
+  try { return (await Hub.loadCatalog()).byId.get(id) || null; } catch { return null; }
 }
 
 const status = $("status");
@@ -480,29 +685,24 @@ async function switchOn() {
     const AC = window.AudioContext || window.webkitAudioContext;
     ac = ac || new AC({ sampleRate: 44100, latencyHint: "interactive" });
     ac.resume().catch(() => {});                                  // inside the tap: iOS wants it here
-    const [wasm, sectors] = await Promise.all([
-      fetch("skiff-hd.wasm").then((r) => { if (!r.ok) throw new Error(`skiff-hd.wasm: ${r.status}`); return r.arrayBuffer(); }),
-      loadFlash()]);
-    let n;
-    try { n = ac.audioWorklet ? await workletNode() : await inlineNode(); }
-    catch (err) { console.warn("AudioWorklet unavailable, running inline:", err); n = await inlineNode(); }
-    await new Promise((res, rej) => {
-      n.port.onmessage = (e) => {
-        const m = e.data;
-        if (m.type === "ready") res();
-        else if (m.type === "error") rej(new Error(m.message));
-        else if (m.type === "frame") onFrame(m);
-      };
-      n.port.postMessage({ type: "load", wasm, sectors, master: masterValue, hi: hiScale }, [wasm]);
-    });
-    node = n;
+    // the firmware played last, when it is on the device; Skiff otherwise (and when that fails)
+    let f = { id: "skiff" };
+    if (prefs.firmware && prefs.firmware !== "skiff") {
+      const want = (await firmwareById(prefs.firmware));
+      if (want && await Hub.engineCached() && await Hub.packageCached(want)) f = want;
+      else if (want) toast(`${want.name} isn't on this device any more; here is Skiff.`);
+    }
+    try { await startFirmware(f, say); }
+    catch (err) {
+      if (f.id === "skiff") throw err;
+      toast(`${f.name} didn't start (${err.message}); here is Skiff.`);
+      await startFirmware({ id: "skiff" });
+    }
+    say("");
     await Promise.race([ac.resume(), new Promise((r) => setTimeout(r, 800))]).catch(() => {});
     if (ac.state === "running") $("start").hidden = true;
     else { go.textContent = "Tap to play"; go.disabled = false; }  // no sound without a tap here
     if (ac.sampleRate !== 44100) console.warn(`Playing at ${ac.sampleRate} Hz: the pitch is off by ${(1200 * Math.log2(ac.sampleRate / 44100)).toFixed(0)} cents.`);
-    syncButtons(true);
-    syncKeys(true);
-    send({ type: "visible", on: !document.hidden });
     webMidiOn();
     if (NATIVE) window.webkit.messageHandlers.fm1.postMessage({ type: "started" });
   } catch (err) {
@@ -515,17 +715,23 @@ async function switchOn() {
   }
 }
 const loadEl = $("load");
+function showLoad(pct) {
+  loadEl.textContent = `${engine === "emu" ? "CPU" : "DSP"} ${Math.max(pct, 1)}%`;
+  loadEl.hidden = false;
+  loadEl.classList.toggle("hot", pct >= 85);
+}
 function onFrame(m) {
   if (m.hi) drawHi(m.hi);
   if (m.fb) drawScreen(m.fb);
   if (m.leds) drawLights(lastLeds = m.leds, m.anim);
   if (m.sectors) saveFlash(m.sectors);
-  if (m.load !== undefined) {
-    const pct = Math.round(m.load * 100);
-    loadEl.textContent = `DSP ${Math.max(pct, 1)}%`;
-    loadEl.hidden = false;
-    loadEl.classList.toggle("hot", pct >= 85);
-  }
+  if (m.load !== undefined) showLoad(Math.round(m.load * 100));
+}
+// the emulator's frame: the LCD (RGB565, when it changed), the 41 LEDs as levels 0..1 (by matrix id), the time taken
+function onEmuFrame(m) {
+  if (m.lcd) drawLcd565(m.lcd);
+  if (m.leds) drawLevels(m.leds);
+  if (m.quanta && m.frames) showLoad(Math.round(100 * m.busy / (m.quanta * m.frames / 44.1)));
 }
 $("go").addEventListener("click", switchOn);
 document.addEventListener("visibilitychange", () => {
@@ -539,7 +745,7 @@ stage.addEventListener("pointerdown", () => { if (ac && ac.state !== "running") 
 // ------------------------------------------------------------------ the menu
 const sheetBack = $("sheetBack");
 function openSheet() { if (!sheetBack.hidden) return; releaseAll(); sheetBack.hidden = false; }
-function closeSheet() { sheetBack.hidden = true; disarm(); }
+function closeSheet() { sheetBack.hidden = true; disarm(); disarmEmuErase?.(); disarmEmuRemove?.(); }
 $("menuBtn").addEventListener("pointerup", openSheet);
 $("menuBtn").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(); } });
 $("sheetClose").addEventListener("click", closeSheet);
@@ -610,6 +816,175 @@ function replaceAll(json) {
   if (NATIVE) window.webkit.messageHandlers.fm1.postMessage({ type: "replace", data: json });   // the app reloads
   else location.reload();
 }
+
+// ------------------------------------------------------------------ the firmware library
+const libBack = $("libBack"), libList = $("libList"), libSearch = $("libSearch"), libStatus = $("libStatus");
+const libOpen = () => !libBack.hidden;
+let onDevice = new Set(), libBusy = false;
+const SKIFF_CARD = { id: "skiff", name: "Skiff", version: "2.8", author: "illuminus5 · after Felucca by Hügelton Instruments",
+                     about: "Six-track groovebox: FM, drums, sequencer, songs. Built into this app, with the sharp screen." };
+async function openLibrary() {
+  if (libOpen()) return;
+  releaseAll();
+  closeSheet();
+  libBack.hidden = false;
+  libStatus.hidden = true;
+  libList.textContent = "";
+  elt("p", "hint", libList, "Loading the list…");
+  try { await Hub.loadCatalog(); } catch (err) { libList.textContent = ""; elt("p", "hint", libList, "The list didn't load: " + err.message); return; }
+  onDevice = await Hub.cachedIds();
+  paintLibrary();
+}
+function closeLibrary() { if (!libBusy) libBack.hidden = true; }
+function libSay(t) { libStatus.textContent = t; libStatus.hidden = !t; }
+function card(f, parent) {
+  const c = el("button", "fw", parent);
+  c.type = "button";
+  c.dataset.id = f.id;
+  const pic = elt("span", "shot", c);
+  if (f.id === "skiff") pic.classList.add("skiff");
+  else if (f.shot) {
+    const im = el("img", "", pic);
+    im.loading = "lazy";
+    im.decoding = "async";
+    im.alt = "";
+    im.src = f.shot;
+    im.onerror = () => im.remove();
+  }
+  const t = elt("span", "txt", c);
+  const h = elt("span", "name", t, f.name);
+  if (f.version) elt("small", "", h, " " + f.version);
+  if (f.author) elt("span", "by", t, f.author);
+  if (f.about) elt("span", "about", t, f.about);
+  const tags = elt("span", "tags", t);
+  if (f.id === current.id) elt("i", "tag now", tags, "Playing");
+  if (f.id === "skiff") elt("i", "tag", tags, "Built in");
+  else if (onDevice.has(f.id)) elt("i", "tag have", tags, "On this device");
+  if (f.untested) elt("i", "tag warn", tags, "New on the Hub · untested here");
+  if (f.minMhz > Hub.DEFAULT_MHZ) elt("i", "tag", tags, `Needs ${f.minMhz} MHz`);
+  if (f.board === "smk37" || /smk-?37/i.test(f.id)) elt("i", "tag warn", tags, "For the SMK-37");
+  return c;
+}
+let libCatalog = null;
+async function paintLibrary() {
+  libCatalog = libCatalog || await Hub.loadCatalog();
+  const q = libSearch.value.trim().toLowerCase();
+  const match = (f) => !q || q.split(/\s+/).every((w) => (f.search || `${f.name} ${f.author} ${f.about}`.toLowerCase()).includes(w));
+  const locals = Object.values(Hub.readLocals()).filter((f) => onDevice.has(f.id));
+  const hub = libCatalog.list;
+  const here = [SKIFF_CARD, ...locals, ...hub.filter((f) => onDevice.has(f.id))].filter(match);
+  const rest = hub.filter((f) => !onDevice.has(f.id) && match(f));
+  libList.textContent = "";
+  if (here.length) { elt("h3", "", libList, "On this device"); const g = el("div", "fw-grid", libList); here.forEach((f) => card(f, g)); }
+  if (rest.length) {
+    elt("h3", "", libList, q ? `From the Hub · ${rest.length}` : `All firmwares · ${rest.length}`);
+    const g = el("div", "fw-grid", libList);
+    // a few hundred cards: the first ones now, the rest as the list scrolls near them
+    let at = 0;
+    const more = () => { for (const end = Math.min(rest.length, at + 40); at < end; at++) card(rest[at], g); };
+    more();
+    if (at < rest.length) {
+      const sentinel = el("div", "more", libList);
+      const io = new IntersectionObserver((es) => {
+        if (es.some((e) => e.isIntersecting)) { more(); if (at >= rest.length) { io.disconnect(); sentinel.remove(); } }
+      }, { root: libBack.querySelector(".sheet"), rootMargin: "600px" });
+      io.observe(sentinel);
+    }
+  }
+  if (!here.length && !rest.length) elt("p", "hint", libList, "Nothing matches that.");
+}
+async function pick(f) {
+  if (libBusy) return;
+  if (f.id === current.id) { closeLibrary(); return; }
+  libBusy = true;
+  libBack.classList.add("busy");
+  try {
+    if (!ac) throw new Error("switch on first");
+    await ac.resume().catch(() => {});                // a tap: iOS lets the sound out here
+    await startFirmware(f, libSay);
+    onDevice.add(f.id);
+    libSay("");
+    libBusy = false;
+    closeLibrary();
+    toast(`${f.id === "skiff" ? "Skiff" : f.name} is playing.`);
+  } catch (err) {
+    libSay(`${f.name} didn't start: ${err && err.message || err}`);
+  } finally {
+    libBusy = false;
+    libBack.classList.remove("busy");
+  }
+}
+libList.addEventListener("click", async (e) => {
+  const c = e.target.closest(".fw");
+  if (!c) return;
+  const id = c.dataset.id;
+  const f = id === "skiff" ? SKIFF_CARD : await firmwareById(id);
+  if (f) pick(f);
+});
+let searchTimer = 0;
+libSearch.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(paintLibrary, 120); });
+$("libBtn").addEventListener("pointerup", openLibrary);
+$("libBtn").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLibrary(); } });
+$("libFromMenu").addEventListener("click", openLibrary);
+$("libClose").addEventListener("click", closeLibrary);
+libBack.addEventListener("click", (e) => { if (e.target === libBack) closeLibrary(); });
+$("libOpenFile").addEventListener("click", () => $("libFile").click());
+$("libFile").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const f = await Hub.addLocalPackage(file);
+    onDevice.add(f.id);
+    paintLibrary();
+    pick(f);
+  } catch (err) { libSay("Could not open that file: " + (err && err.message || err)); }
+});
+
+// the running Hub firmware, in the menu: its clock, its saves, its download
+function paintClock() {
+  const mhz = current.id === "skiff" ? 0 : clockFor(current);
+  for (const b of document.querySelectorAll("[data-mhz]")) {
+    b.setAttribute("aria-checked", +b.dataset.mhz === mhz);
+    b.disabled = +b.dataset.mhz < (current.minMhz || 0);
+  }
+}
+for (const b of document.querySelectorAll("[data-mhz]")) b.addEventListener("click", async () => {
+  if (current.id === "skiff" || +b.dataset.mhz === clockFor(current)) return;
+  prefs.mhz = +b.dataset.mhz;
+  savePrefs();
+  paintClock();
+  try { await startFirmware(current, () => {}); toast(`Restarted at ${clockFor(current)} MHz.`); }
+  catch (err) { toast("Could not restart: " + err.message); }
+});
+// a button that asks for a second tap within 4 s
+function twoTaps(btn, ask, act) {
+  const label = btn.textContent;
+  let t = 0;
+  const reset = () => { clearTimeout(t); btn.classList.remove("armed"); btn.textContent = label; };
+  btn.addEventListener("click", async () => {
+    if (!btn.classList.contains("armed")) { btn.classList.add("armed"); btn.textContent = ask(); t = setTimeout(reset, 4000); return; }
+    reset();
+    try { await act(); } catch (err) { toast(err && err.message || String(err)); }
+  });
+  return reset;
+}
+const disarmEmuErase = twoTaps($("emuEraseBtn"), () => `Tap again to erase what ${current.name} saved`, async () => {
+  const f = current;
+  erasing = true;
+  try { await Hub.deleteSave(f.id); await startFirmware(f, () => {}, { nosave: true }); await Hub.deleteSave(f.id); }
+  finally { erasing = false; }
+  closeSheet();
+  toast(`${f.name} starts fresh.`);
+});
+const disarmEmuRemove = twoTaps($("emuRemoveBtn"), () => `Tap again to remove ${current.name} and its saves`, async () => {
+  const f = current;
+  await startFirmware({ id: "skiff" });
+  await Hub.removePackage(f);
+  onDevice.delete(f.id);
+  closeSheet();
+  toast(`${f.name} removed; here is Skiff.`);
+});
 
 let toastTimer = 0;
 function toast(t) {
