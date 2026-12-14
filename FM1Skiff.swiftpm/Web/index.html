@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
      FM1 Skiff: the Skiff firmware for the M-VAVE FM-1, played on an iPad.
-     The engine (felucca.wasm, worklet.js) is Skiff's own browser build: Skiff by illuminus5, a fork of Felucca by
+     The engine (skiff-hd.wasm, run by engine.js) is Skiff's own browser build: Skiff by illuminus5, a fork of Felucca by
      Leo Kuroshita / Hügelton Instruments, browser build after charlesvestal's fm1-x0x. All GPL-3.0. -->
 <html lang="en">
 <head>
@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#0e0e10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="FM1 Skiff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -22,17 +22,18 @@
 <body>
 <div id="stage" class="landscape">
   <section class="area knobs-a" aria-label="Navigation knobs"></section>
-  <section class="area oct" aria-label="Octave">
-    <div class="oct-btns" id="octBtns"></div>
-    <div class="util">
-      <span class="load" id="load" title="Share of real time the firmware uses"></span>
-      <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
-      </button>
-    </div>
-  </section>
+  <section class="area oct" aria-label="Octave"><div class="oct-btns" id="octBtns"></div></section>
+  <header class="area util">
+    <div class="brand" aria-hidden="true"><span class="bars"><i></i><i></i><i></i></span><b>SKIFF</b><small>2.8 · FM-1</small></div>
+    <span class="spacer"></span>
+    <span class="chip midi" id="midiChip" hidden title="MIDI in"><i></i>MIDI</span>
+    <span class="chip load" id="load" title="Share of real time the firmware uses" hidden></span>
+    <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </header>
   <section class="area screen-wrap" aria-label="Screen">
-    <div class="bezel"><canvas id="screen" width="240" height="240" role="img" aria-label="The FM-1 screen"></canvas></div>
+    <div class="bezel"><canvas id="screen" width="960" height="960" role="img" aria-label="The FM-1 screen"></canvas></div>
   </section>
   <section class="area knobs-b" aria-label="Parameter knobs"></section>
   <section class="area grid" aria-label="Buttons"></section>
@@ -68,6 +69,11 @@
       <button type="button" data-speed="slow" role="radio">Fine</button>
       <button type="button" data-speed="normal" role="radio">Normal</button>
       <button type="button" data-speed="fast" role="radio">Fast</button>
+    </div>
+    <div class="row seg" role="radiogroup" aria-label="Screen">
+      <span>Screen</span>
+      <button type="button" data-screen="sharp" role="radio">Sharp (HD)</button>
+      <button type="button" data-screen="pixel" role="radio">Original pixels</button>
     </div>
     <label class="row toggle"><input type="checkbox" id="noteNames"> Note names on the keys</label>
     <p class="hint">Drag a knob up or down (or sideways) to turn it. Press several buttons at once with several fingers, as on the unit: hold HOME to see what every control does.

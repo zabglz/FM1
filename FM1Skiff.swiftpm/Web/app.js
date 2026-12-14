@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// FM1 Skiff: an iPad-first front end for Skiff's browser build (felucca.wasm + worklet.js, GPL-3.0, illuminus5 /
-// Hügelton Instruments). The control map follows Skiff's web/panel.js; the input and light handling follows its
+// FM1 Skiff: an iPad-first front end for Skiff's browser build (GPL-3.0, illuminus5 /
+// Hügelton Instruments; here its high-resolution build, skiff-hd.wasm, run by engine.js). The control map follows Skiff's web/panel.js; the input and light handling follows its
 // web/emu/index.html. Runs the same in the iOS app (FM1Skiff.swiftpm, which serves these files from the app bundle)
 // and in Safari as an installable web app.
-import { HOLD_MS } from "./worklet.js";
 
 // ------------------------------------------------------------------ the FM-1's controls (Skiff's panel.c)
 const B = { FX: 0, SEL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, "OCT-": 12, "OCT+": 13 };
@@ -24,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 const stage = $("stage");
 
 let node = null, ac = null, btnMask = 0, keyMask = 0, masterValue = 700, lastLeds = [0, 0, 0, 0, 0];
-const prefs = Object.assign({ speed: "normal", notes: false, master: 700 }, readJSON(localStorage.getItem(PREFS)));
+const prefs = Object.assign({ speed: "normal", notes: false, master: 700, screen: "sharp" }, readJSON(localStorage.getItem(PREFS)));
 masterValue = clamp(prefs.master | 0, 0, 1023);
 const send = (m) => { if (node) node.port.postMessage(m); };
 
@@ -33,17 +32,37 @@ function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* private mode */ } }
 
 // ------------------------------------------------------------------ fitting the stage to the window
+// inside the safe area: the status bar, the home indicator and the rounded corners stay clear of the panel (iPadOS
+// blurs whatever lies under its status bar)
 const DESIGN = { landscape: [1133, 744], portrait: [744, 1133] };
+let screenReady = false;                            // fitScreen (below) once the screen's canvas is set up
+const probe = document.createElement("div");
+probe.className = "safe-probe";
+document.body.appendChild(probe);
 function fit() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const cs = getComputedStyle(probe);
+  const [t, r, b, l] = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"].map((k) => parseFloat(cs[k]) || 0);
+  const w = window.innerWidth - l - r, h = window.innerHeight - t - b;
   const mode = h > w * 1.08 ? "portrait" : "landscape";
   if (!stage.classList.contains(mode)) { stage.classList.remove("landscape", "portrait"); stage.classList.add(mode); }
   const [dw, dh] = DESIGN[mode], s = Math.min(w / dw, h / dh);
+  stage.style.left = `${l + w / 2}px`;
+  stage.style.top = `${t + h / 2}px`;
   stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+  if (screenReady) fitScreen();
 }
 addEventListener("resize", fit);
-addEventListener("orientationchange", () => setTimeout(fit, 50));
+addEventListener("orientationchange", () => setTimeout(fit, 60));
+if (window.visualViewport) visualViewport.addEventListener("resize", fit);
 fit();
+
+// iOS: no magnifier (loupe), text selection, callout or double-tap zoom while playing; pointer events still come
+for (const t of ["touchstart", "touchmove"])
+  stage.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+const inSheet = (e) => { const n = e.target && (e.target.nodeType === 3 ? e.target.parentNode : e.target); return !!(n && n.closest && n.closest(".sheet")); };
+document.addEventListener("selectstart", (e) => { if (!inSheet(e)) e.preventDefault(); });
+document.addEventListener("contextmenu", (e) => { if (!inSheet(e)) e.preventDefault(); });
+for (const t of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 
 // ------------------------------------------------------------------ building the panel
 const el = (tag, cls, parent, html) => {
@@ -54,14 +73,34 @@ const el = (tag, cls, parent, html) => {
   return e;
 };
 
+// line icons, 24 x 24, drawn in the label's colour
+const ICON = {
+  FX: '<path d="M12 3l1.8 4.6 4.7 1.9-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.9z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  SEL: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 9.5L6 12l-2.5 2.5"/>',
+  ENV: '<path d="M2 20L7 5l4 7h6l5 8"/>',
+  LFO: '<path d="M2 12c2.5-8.5 7.5-8.5 10 0s7.5 8.5 10 0"/>',
+  EDIT: '<path d="M6 3v18M12 3v18M18 3v18"/><circle cx="6" cy="15" r="2.4" fill="currentColor"/><circle cx="12" cy="8" r="2.4" fill="currentColor"/><circle cx="18" cy="13" r="2.4" fill="currentColor"/>',
+  GLO: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.4 3.2 14.6 0 18M12 3c-3.2 3.4-3.2 14.6 0 18"/>',
+  HOME: '<path d="M3 11l9-7.5 9 7.5"/><path d="M5.5 9.5V20.5h13V9.5"/><path d="M10 20.5v-5.5h4v5.5"/>',
+  SAVE: '<path d="M5 3.5h11l3.5 3.5v13.5h-14.5z"/><path d="M8.5 3.5v5h7v-5M8 20.5v-6.5h8.5v6.5"/>',
+  ARP: '<circle cx="4.5" cy="18.5" r="2" fill="currentColor"/><circle cx="9.5" cy="14" r="2" fill="currentColor"/><circle cx="14.5" cy="9.5" r="2" fill="currentColor"/><circle cx="19.5" cy="5" r="2" fill="currentColor"/>',
+  SEQ: '<rect x="3" y="5" width="4" height="5" rx="1"/><rect x="10" y="5" width="4" height="5" rx="1" fill="currentColor"/><rect x="17" y="5" width="4" height="5" rx="1"/><rect x="3" y="14" width="4" height="5" rx="1" fill="currentColor"/><rect x="10" y="14" width="4" height="5" rx="1"/><rect x="17" y="14" width="4" height="5" rx="1" fill="currentColor"/>',
+  PLAY: '<path d="M3.5 5.5l8 6.5-8 6.5z" fill="currentColor"/><rect x="14.5" y="6.5" width="6.5" height="11" rx="1.2" fill="currentColor"/>',
+  REC: '<circle cx="12" cy="12" r="6.5" fill="currentColor"/>',
+  "OCT-": '<path d="M15 5l-7 7 7 7"/>',
+  "OCT+": '<path d="M9 5l7 7-7 7"/>',
+  MASTER: '<path d="M3.5 9h4l5-4.5v15l-5-4.5h-4z" fill="currentColor"/><path d="M16 8.5a5 5 0 010 7M18.8 5.8a8.8 8.8 0 010 12.4"/>',
+};
+const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+
 const knobs = {};                                   // name -> {el, cap, val, role, angle}
 function makeKnob(parent, name) {
   const k = el("div", "knob" + (name === "MASTER" ? " master" : ""), parent);
   k.tabIndex = 0;
   k.setAttribute("role", "slider");
   k.setAttribute("aria-label", name);
-  el("span", "name", k, name);
-  const cap = el("div", "cap", k), val = el("span", "val", k);
+  el("span", "name", k, (ICON[name] ? icon(name) : "") + name);
+  const ring = el("div", "ring", k), cap = el("div", "cap", ring), val = el("span", "val", k);
   const role = name === "MASTER" ? "master" : EN[name];
   const K = knobs[name] = { el: k, cap, val, role, angle: 0, name };
   if (name === "MASTER") K.angle = -135 + 270 * masterValue / 1023;
@@ -75,6 +114,7 @@ const buttons = [];                                 // {el, bit}
 function makeButton(parent, name, sub) {
   const b = el("button", "btn" + (name === "REC" ? " rec" : ""), parent);
   b.type = "button";
+  b.insertAdjacentHTML("beforeend", icon(name));
   el("span", "lbl", b, name);
   if (sub) el("span", "sub", b, sub);
   b.setAttribute("aria-label", sub ? `${name} / ${sub}` : name);
@@ -166,7 +206,11 @@ keybed.addEventListener("contextmenu", (e) => e.preventDefault());
 const SPEED = { slow: 14, normal: 9, fast: 5 };      // points of drag per detent
 function drawKnob(K) {
   K.cap.style.setProperty("--a", `${K.angle}deg`);
-  if (K.role === "master") { K.val.textContent = Math.round(masterValue / 10.23) + "%"; K.el.setAttribute("aria-valuenow", masterValue); }
+  if (K.role === "master") {
+    K.val.textContent = Math.round(masterValue / 10.23) + "%";
+    K.el.setAttribute("aria-valuenow", masterValue);
+    K.el.style.setProperty("--lvl", `${270 * masterValue / 1023}deg`);
+  }
 }
 function turn(K, n) {
   if (!n) return;
@@ -264,12 +308,35 @@ function releaseAll() {
 addEventListener("blur", releaseAll);
 
 // ------------------------------------------------------------------ the screen and the lights
-const canvas = $("screen"), ctx = canvas.getContext("2d");
-const img = ctx.createImageData(240, 240), px = new Uint32Array(img.data.buffer);
+// Sharp (HD): the engine's high-resolution picture at a whole multiple of 240 near the screen's size in device pixels,
+// only the rectangles that change; Original pixels: the unit's 240 x 240, each pixel a sharp square
+const canvas = $("screen"), ctx = canvas.getContext("2d", { alpha: false });
+const img = new ImageData(240, 240), px = new Uint32Array(img.data.buffer);
+let hiScale = 0;                                    // what the canvas holds: 0 the 240 x 240 picture, else its multiple
+function wantedScale() {
+  if (prefs.screen !== "sharp") return 0;
+  const dev = canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  return clamp(Math.round(dev / 240), 2, 6);
+}
+function fitScreen() {
+  const s = wantedScale();
+  canvas.classList.toggle("pixel", !s);
+  if (s === hiScale && canvas.width === 240 * (s || 1)) return;
+  hiScale = s;
+  canvas.width = canvas.height = 240 * (s || 1);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  send({ type: "hi", scale: s });                   // the engine draws it all again at this size
+}
+function drawHi(h) {
+  if (h.s !== hiScale) return;                      // drawn for a size the canvas no longer has
+  ctx.putImageData(new ImageData(h.px, h.w, h.h), h.x, h.y);
+}
 const R5 = new Uint8Array(32), G6 = new Uint8Array(64);
 for (let i = 0; i < 32; i++) R5[i] = Math.round(i * 255 / 31);
 for (let i = 0; i < 64; i++) G6[i] = Math.round(i * 255 / 63);
 function drawScreen(fb) {
+  if (hiScale) return;
   for (let i = 0; i < 57600; i++) {
     const v = fb[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;          // the panel's byte order -> RGB565
     px[i] = 0xFF000000 | (R5[p & 31] << 16) | (G6[(p >> 5) & 63] << 8) | R5[(p >> 11) & 31];   // ABGR, little-endian
@@ -347,7 +414,16 @@ function saveFlash(sectors) {
 }
 
 // ------------------------------------------------------------------ MIDI in: native CoreMIDI (the app), Web MIDI
-window.fm1Midi = (s, d1, d2) => { if (s >= 0x80 && s < 0xF0) send({ type: "midi", data: [s & 255, d1 & 127, d2 & 127] }); };
+const midiChip = $("midiChip");
+let midiFade = 0;
+window.fm1Midi = (s, d1, d2) => {
+  if (s < 0x80 || s >= 0xF0) return;
+  send({ type: "midi", data: [s & 255, d1 & 127, d2 & 127] });
+  midiChip.hidden = false;
+  midiChip.classList.add("on");
+  clearTimeout(midiFade);
+  midiFade = setTimeout(() => midiChip.classList.remove("on"), 150);
+};
 async function webMidiOn() {
   if (NATIVE || !navigator.requestMIDIAccess) return;
   try {
@@ -363,8 +439,8 @@ async function webMidiOn() {
 // ------------------------------------------------------------------ the engine
 // AudioWorklet where there is one; otherwise the same processor on the main thread behind a ScriptProcessor
 async function workletNode() {
-  await ac.audioWorklet.addModule("worklet.js");
-  const n = new AudioWorkletNode(ac, "felucca", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+  await ac.audioWorklet.addModule("engine.js");
+  const n = new AudioWorkletNode(ac, "skiff", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
   n.connect(ac.destination);
   return n;
 }
@@ -374,7 +450,7 @@ async function inlineNode() {
   globalThis.AudioWorkletProcessor = class { constructor() { this.port = ch.port1; } };
   globalThis.registerProcessor = (_, cls) => { Proc = cls; };
   Object.defineProperty(globalThis, "currentTime", { get: () => ac.currentTime, configurable: true });
-  await import("./worklet.js?inline");
+  await import("./engine.js?inline");
   const proc = new Proc(), L = new Float32Array(128), R = new Float32Array(128), outs = [[L, R]];
   const sp = ac.createScriptProcessor(1024, 1, 2);
   sp.onaudioprocess = (e) => {
@@ -405,7 +481,7 @@ async function switchOn() {
     ac = ac || new AC({ sampleRate: 44100, latencyHint: "interactive" });
     ac.resume().catch(() => {});                                  // inside the tap: iOS wants it here
     const [wasm, sectors] = await Promise.all([
-      fetch("felucca.wasm").then((r) => { if (!r.ok) throw new Error(`felucca.wasm: ${r.status}`); return r.arrayBuffer(); }),
+      fetch("skiff-hd.wasm").then((r) => { if (!r.ok) throw new Error(`skiff-hd.wasm: ${r.status}`); return r.arrayBuffer(); }),
       loadFlash()]);
     let n;
     try { n = ac.audioWorklet ? await workletNode() : await inlineNode(); }
@@ -417,7 +493,7 @@ async function switchOn() {
         else if (m.type === "error") rej(new Error(m.message));
         else if (m.type === "frame") onFrame(m);
       };
-      n.port.postMessage({ type: "load", wasm, sectors, master: masterValue }, [wasm]);
+      n.port.postMessage({ type: "load", wasm, sectors, master: masterValue, hi: hiScale }, [wasm]);
     });
     node = n;
     await Promise.race([ac.resume(), new Promise((r) => setTimeout(r, 800))]).catch(() => {});
@@ -440,12 +516,14 @@ async function switchOn() {
 }
 const loadEl = $("load");
 function onFrame(m) {
+  if (m.hi) drawHi(m.hi);
   if (m.fb) drawScreen(m.fb);
   if (m.leds) drawLights(lastLeds = m.leds, m.anim);
   if (m.sectors) saveFlash(m.sectors);
   if (m.load !== undefined) {
     const pct = Math.round(m.load * 100);
-    loadEl.textContent = pct > 0 ? `DSP ${pct}%` : "";
+    loadEl.textContent = `DSP ${Math.max(pct, 1)}%`;
+    loadEl.hidden = false;
     loadEl.classList.toggle("hot", pct >= 85);
   }
 }
@@ -460,9 +538,10 @@ stage.addEventListener("pointerdown", () => { if (ac && ac.state !== "running") 
 
 // ------------------------------------------------------------------ the menu
 const sheetBack = $("sheetBack");
-function openSheet() { releaseAll(); sheetBack.hidden = false; }
+function openSheet() { if (!sheetBack.hidden) return; releaseAll(); sheetBack.hidden = false; }
 function closeSheet() { sheetBack.hidden = true; disarm(); }
-$("menuBtn").addEventListener("click", openSheet);
+$("menuBtn").addEventListener("pointerup", openSheet);
+$("menuBtn").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(); } });
 $("sheetClose").addEventListener("click", closeSheet);
 sheetBack.addEventListener("click", (e) => { if (e.target === sheetBack) closeSheet(); });
 
@@ -472,6 +551,14 @@ function paintSpeed() {
 for (const b of document.querySelectorAll("[data-speed]"))
   b.addEventListener("click", () => { prefs.speed = b.dataset.speed; savePrefs(); paintSpeed(); });
 paintSpeed();
+function paintScreenMode() {
+  for (const b of document.querySelectorAll("[data-screen]")) b.setAttribute("aria-checked", b.dataset.screen === prefs.screen);
+}
+for (const b of document.querySelectorAll("[data-screen]"))
+  b.addEventListener("click", () => { prefs.screen = b.dataset.screen; savePrefs(); paintScreenMode(); fitScreen(); });
+paintScreenMode();
+screenReady = true;
+fitScreen();
 const notesBox = $("noteNames");
 notesBox.checked = !!prefs.notes;
 keybed.classList.toggle("notes", !!prefs.notes);

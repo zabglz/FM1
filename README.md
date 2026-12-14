@@ -15,7 +15,9 @@ It runs the real Skiff 2.8 firmware, entirely on the device, with no network nee
 
 - **Multi-touch.** Hold HOME with one finger and press a key with another, just as on the unit. Slide a finger along the keys to play each note in turn.
 - **Knobs.** Drag a knob up or down (or sideways) to turn it. Three speeds are in the ⋯ menu.
-- **Screen and lights.** The 240×240 screen is drawn pixel-sharp, and the button and key lights work as on the unit, including breathing, dim and the green PLAY.
+- **Sharp HD screen.** Skiff's own high-resolution renderer redraws the screen's text, icons and rings at 4× from their outlines, so it's crisp instead of blocky. The ⋯ menu switches back to the original pixels.
+- **Lights and icons.** The button and key lights work as on the unit, including breathing, dim and the green PLAY, and every button has an icon.
+- **No accidental zoom.** iOS's magnifier, text selection and double-tap zoom are off while you play, and the panel stays clear of the status bar.
 - **Saves.** Patterns, songs, sounds and settings saved with the FM‑1's own SAVE are kept on the iPad. In the ⋯ menu you can save a backup file, load one, or erase everything.
 - **MIDI in (in the app).** A USB or Bluetooth MIDI keyboard plays into the emulated FM‑1's MIDI IN jack.
 - **Hardware keyboard.** It uses the same key map as Skiff's own "Try" page (listed in the ⋯ menu).
@@ -53,7 +55,7 @@ Open the Pages address on the iPad in Safari, then **Share → Add to Home Scree
 ```
 web/                      the app's front end (also the web version)
   index.html app.css app.js   iPad-first panel: layout, multi-touch, knobs, lights, saves, menu
-  felucca.wasm worklet.js     Skiff 2.8's own browser build: the firmware against a simulated FM-1 (GPL-3.0)
+  skiff-hd.wasm engine.js     Skiff 2.8's own browser build with its HD screen: the firmware against a simulated FM-1 (GPL-3.0)
   sw.js manifest.webmanifest  offline web app
 FM1Skiff.swiftpm/         the iOS app (Swift Playgrounds / Xcode)
   App/FM1SkiffApp.swift       full-screen SwiftUI app, audio session, keeps the screen awake
@@ -69,11 +71,11 @@ The engine is not an instruction-level emulator. It is Skiff's own source, compi
 
 **Developing:** edit `web/`, then serve it with `python3 -m http.server -d web 8000` and open http://localhost:8000. Run `node tools/smoke.mjs` to check it boots, and `tools/sync-web.sh` to update the app's copy. After changing files in `web/`, raise `VERSION` in `web/sw.js` so installed web apps pick up the change.
 
-**Updating Skiff:** copy `try/felucca.wasm` and `try/worklet.js` from the `gh-pages` branch of [illuminus5/skiff](https://github.com/illuminus5/skiff). Its sources are `web/emu/` on `main`. Then update the version shown in `web/index.html`.
+**Updating Skiff:** copy `webapp/editor/felucca_cast.wasm` from the `gh-pages` branch of [illuminus5/skiff](https://github.com/illuminus5/skiff) to `web/skiff-hd.wasm`. It's the build with `-DFELUCCA_HIRES=1`, and its sources are `web/emu/` on `main`. Then update the version shown in `web/index.html`. `engine.js` follows Skiff's `web/emu/worklet.js`.
 
 ## Credits and license
 
-- **Skiff** by illuminus5: https://github.com/illuminus5/skiff (GPL‑3.0‑only). Bundled here is Skiff 2.8's browser build, `felucca.wasm` (sha256 `d999feaf…b216e`), taken from `gh-pages` @ `1395473`. Its source is `web/emu/` @ `8df2d05`.
+- **Skiff** by illuminus5: https://github.com/illuminus5/skiff (GPL‑3.0‑only). Bundled here is Skiff 2.8's high-resolution browser build, `skiff-hd.wasm` (the editor's `felucca_cast.wasm`, sha256 `9f19ac26…dda4825`), taken from `gh-pages` @ `1395473`. It plays sample for sample the same as Skiff's Try build. Its source is `web/emu/` @ `8df2d05`.
 - **Felucca** by Leo Kuroshita / Hügelton Instruments. The browser build follows charlesvestal's **fm1-x0x**.
 - The DotGothic16 font is under the SIL OFL 1.1 (`web/fonts/OFL.txt`).
 - **FM-1 emulator** by Joakim Eriksson is the engine behind the Firmware Hub's player. It is not used here, but it is the place to go for other firmwares: https://github.com/joakimeriksson/fm1-emu (MIT).
