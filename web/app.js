@@ -384,8 +384,10 @@ const KEYMAP = {};
   .forEach((c, i) => KEYMAP[c] = { btn: B[[...ROW1, ...ROW2][i]] });
 Object.assign(KEYMAP, { BracketLeft: { btn: B["OCT-"] }, BracketRight: { btn: B["OCT+"] } });
 const ARROWS = { ArrowUp: ["SELECT", 1], ArrowDown: ["SELECT", -1], ArrowRight: ["ALGORITHM", 1], ArrowLeft: ["ALGORITHM", -1] };
+const typing = (e) => !!(e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]"));
 addEventListener("keydown", (e) => {
-  if (!node || e.metaKey || e.ctrlKey || e.altKey || !$("sheetBack").hidden) return;
+  // never while typing (the library's search) or while a sheet (the menu, the library) is open
+  if (!node || e.metaKey || e.ctrlKey || e.altKey || typing(e) || !$("sheetBack").hidden || !$("libBack").hidden) return;
   if (e.target.closest && e.target.closest(".knob")) return;
   if (ARROWS[e.code]) { const [n, d] = ARROWS[e.code]; turn(knobs[n], d); e.preventDefault(); return; }
   const m = KEYMAP[e.code];
@@ -749,10 +751,6 @@ async function startFirmware(f, progress = () => {}, { nosave = false } = {}) {
 }
 function showFirmware(f) {
   const skiff = f.id === "skiff";
-  $("fwName").textContent = skiff ? "SKIFF" : f.name.toUpperCase();
-  $("fwName").classList.toggle("long", $("fwName").textContent.length > 6);
-  $("fwName").title = skiff ? "Skiff 2.8" : f.name;
-  $("fwInfo").textContent = skiff ? "2.8 · FM-1" : [f.version, `${clockFor(f)} MHz`].filter(Boolean).join(" · ");
   $("sheetTitle").textContent = skiff ? "Skiff 2.8" : `${f.name}${f.version ? " " + f.version : ""}`;
   document.documentElement.dataset.engine = skiff ? "skiff" : "emu";
   for (const d of document.querySelectorAll("[data-for]")) d.hidden = d.dataset.for !== (skiff ? "skiff" : "emu");
@@ -1086,6 +1084,7 @@ libList.addEventListener("click", async (e) => {
 });
 let searchTimer = 0;
 libSearch.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(paintLibrary, 120); });
+libSearch.addEventListener("keydown", (e) => { if (e.key === "Enter") libSearch.blur(); });   // Search: put the keyboard away
 $("libBtn").addEventListener("pointerup", openLibrary);
 $("libBtn").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLibrary(); } });
 $("libFromMenu").addEventListener("click", openLibrary);
