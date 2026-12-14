@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     FM1 Skiff: the Skiff firmware for the M-VAVE FM-1, played on an iPad.
+     The engine (felucca.wasm, worklet.js) is Skiff's own browser build: Skiff by illuminus5, a fork of Felucca by
+     Leo Kuroshita / Hügelton Instruments, browser build after charlesvestal's fm1-x0x. All GPL-3.0. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>FM1 Skiff</title>
+<meta name="description" content="Skiff, the six-track groovebox firmware for the M-VAVE FM-1, as a touch app for iPad.">
+<meta name="theme-color" content="#0e0e10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FM1 Skiff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="stage" class="landscape">
+  <section class="area knobs-a" aria-label="Navigation knobs"></section>
+  <section class="area oct" aria-label="Octave">
+    <div class="oct-btns" id="octBtns"></div>
+    <div class="util">
+      <span class="load" id="load" title="Share of real time the firmware uses"></span>
+      <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+    </div>
+  </section>
+  <section class="area screen-wrap" aria-label="Screen">
+    <div class="bezel"><canvas id="screen" width="240" height="240" role="img" aria-label="The FM-1 screen"></canvas></div>
+  </section>
+  <section class="area knobs-b" aria-label="Parameter knobs"></section>
+  <section class="area grid" aria-label="Buttons"></section>
+  <section class="area keys" aria-label="Keyboard"><div class="keybed" id="keybed"></div></section>
+</div>
+
+<div class="start" id="start">
+  <div class="start-card">
+    <div class="logo" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1>FM1 Skiff</h1>
+    <p class="sub">Skiff 2.8 · six-track groovebox for the M-VAVE FM-1</p>
+    <button id="go" type="button">Switch on</button>
+    <p id="status" class="status" hidden></p>
+  </div>
+</div>
+
+<div class="sheet-back" id="sheetBack" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <header><h2 id="sheetTitle">FM1 Skiff</h2><button type="button" class="close" id="sheetClose" aria-label="Close">Done</button></header>
+
+    <h3>Your music</h3>
+    <p class="hint">Patterns, songs, sounds and settings saved with the FM-1's SAVE are kept on this device automatically.</p>
+    <div class="row">
+      <button type="button" id="exportBtn">Save backup file…</button>
+      <button type="button" id="importBtn">Load backup file…</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+    <div class="row"><button type="button" class="danger" id="eraseBtn">Erase everything…</button></div>
+
+    <h3>Playing</h3>
+    <div class="row seg" role="radiogroup" aria-label="Knob speed">
+      <span>Knob speed</span>
+      <button type="button" data-speed="slow" role="radio">Fine</button>
+      <button type="button" data-speed="normal" role="radio">Normal</button>
+      <button type="button" data-speed="fast" role="radio">Fast</button>
+    </div>
+    <label class="row toggle"><input type="checkbox" id="noteNames"> Note names on the keys</label>
+    <p class="hint">Drag a knob up or down (or sideways) to turn it. Press several buttons at once with several fingers, as on the unit: hold HOME to see what every control does.
+      With a hardware keyboard: <kbd>Z</kbd>–<kbd>/</kbd> and <kbd>S</kbd>–<kbd>'</kbd> play keys, <kbd>Q</kbd>–<kbd>O</kbd> the top octave, <kbd>1</kbd>–<kbd>=</kbd> the twelve buttons, <kbd>[</kbd> <kbd>]</kbd> OCT, arrows turn SELECT and ALGORITHM.
+      A USB or Bluetooth MIDI keyboard plays into the FM-1's MIDI IN (in the app).</p>
+
+    <h3>About</h3>
+    <p class="about">
+      <b>Skiff 2.8</b> by illuminus5, a fork of <b>Felucca</b> by Leo Kuroshita, Hügelton Instruments; browser build after charlesvestal's fm1-x0x.
+      Free software under the GNU GPL v3 — source: <a href="https://github.com/illuminus5/skiff" target="_blank" rel="noopener">github.com/illuminus5/skiff</a>.
+      DotGothic16 font under the SIL OFL 1.1.<br>
+      Not here: USB (editor, MIDI out, USB audio) and the TRS MIDI jack.<br>
+      M-VAVE and FM-1 are trademarks of their owners; this app is not affiliated with or endorsed by them.
+    </p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
